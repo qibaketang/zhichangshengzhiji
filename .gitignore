@@ -1,0 +1,30 @@
+# Godot caches and local export settings
+.godot/
+.import/
+export_credentials.cfg
+*.translation
+
+# Keep the folders for the editor, tests and Windows export preset.
+/dev/*
+!/dev/.gdignore
+/release/*
+!/release/.gdignore
+*.pck
+*.exe
+*.tpz
+
+# Save files, machine-local config and tooling
+*.save
+*.save.bak
+.env
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+.venv/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.tmp
+*.log

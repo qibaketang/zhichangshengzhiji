@@ -1,0 +1,201 @@
+extends Control
+
+const Career = preload("res://scripts/career.gd")
+const Pixels = preload("res://scripts/pixels.gd")
+const FONT = preload("res://assets/fusion.ttf")
+const INK = Color("24223c")
+const NAVY = Color("29304e")
+const BLUE = Color("475f86")
+const PAPER = Color("fff2ce")
+const LIGHT = Color("fffbe9")
+const GOLD = Color("ffca50")
+const GREEN = Color("198374")
+const MUTE = Color("756880")
+const RED = Color("b84044")
+const SHADOW = Color("16153577")
+const EDGE = Color("b67551")
+const CYAN = Color("72dfeb")
+var px = Pixels.new()
+var run = Career.new()
+var s:Dictionary
+var hits=[]
+var pointer=Vector2(-500,-500)
+var panel=""
+var selected=-1
+var focus=-1
+var clock=0.0
+var toast=""
+var toast_time=0.0
+var music=true
+var sound=true
+var saved_ok=true
+var prev_panel=""
+var dialog_x=0
+var dialog_w=0
+var top=0
+var history_page=0
+
+func fill(x,y,w,h,c):
+	draw_rect(Rect2(x,y,w,h),c)
+func slab(x,y,w,h,c,n=5):
+	fill(x+n,y,w-2*n,h,c)
+	fill(x,y+n,n,h-2*n,c)
+	fill(x+w-n,y+n,n,h-2*n,c)
+func box(x,y,w,h,c=PAPER,bright=false,depth=5):
+	slab(x+1,y+depth,w,h,SHADOW,8)
+	slab(x,y,w,h,INK,7)
+	slab(x+3,y+3,w-6,h-6,GOLD if bright else (BLUE if c==NAVY else EDGE),5)
+	slab(x+5,y+5,w-10,h-12,c,3)
+	fill(x+9,y+5,w-18,2,Color("ffffff40") if c==NAVY else Color("ffffffa0"))
+func txt(t,x,y,size=24,c=INK,align=0,maxw=0):
+	t=str(t)
+	var w=FONT.get_string_size(t,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
+	if maxw>0 and w>maxw:
+		size=maxi(14,int(size*maxw/w))
+		w=FONT.get_string_size(t,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x
+	var base=(FONT.get_ascent(size)-FONT.get_descent(size))*0.5
+	draw_string(FONT,Vector2(round(x-align*w*0.5),round(y+base)),t,HORIZONTAL_ALIGNMENT_LEFT,-1,size,c)
+func paragraph(t,x,y,width,sz=24,c=INK):
+	var line=""
+	for ch in t:
+		if ch=="\n" or FONT.get_string_size(line+ch,HORIZONTAL_ALIGNMENT_LEFT,-1,sz).x>width:
+			txt(line,x,y,sz,c)
+			y+=sz+10
+			line=""
+		if ch!="\n": line+=ch
+	txt(line,x,y,sz,c)
+func icon(id,x,y,scale_px=3):
+	var tex=px.icon(id)
+	var span=tex.get_size()*scale_px
+	draw_texture_rect(tex,Rect2((Vector2(x,y)-span/2).round(),span),false)
+func meter(x,y,w,h,value,cap,col):
+	slab(x,y,w,h,INK,3)
+	fill(x+3,y+3,w-6,h-6,Color("51435c"))
+	var span=round((w-6)*clampf(float(value)/cap,0,1))
+	if span>0:
+		fill(x+3,y+3,span,h-6,col)
+		fill(x+3,y+3,span,3,Color("ffffff70"))
+	for i in range(1,10):
+		fill(x+round((w-6)*i/10.0)+2,y+3,2,h-6,Color("201d393e"))
+func hit(id,x,y,w,h):
+	var rect=Rect2(x,y,w,h)
+	hits.append([id,rect])
+	return rect.has_point(pointer) or (focus>=0 and hits.size()-1==focus)
+func button(id,title,x,y,w,h=56,color=LIGHT,ico="",disabled=false):
+	var active=hit(id,x,y,w,h)
+	var dy=-3 if active else 0
+	var c=Color("dfd5bd") if disabled else (Color("ffdc78") if active else color)
+	box(x,y+dy,w,h,c,active,4)
+	var shift=0
+	if ico!="":
+		icon(ico,x+32,y+dy+h/2,2)
+		shift=36
+	txt(title,x+(w+shift)/2,y+dy+h/2-1,24,MUTE if disabled else INK,1,w-22-shift)
+func row(id,title,sub,y,icolor="",color=LIGHT,disabled=false):
+	var x=dialog_x+28
+	var w=dialog_w-56
+	var on=hit(id,x,y,w,78)
+	if on: y-=2
+	box(x,y,w,78,Color("e7dbc6") if disabled else (Color("ffe6a1") if on else color),on,4)
+	var start=x+22
+	if icolor!="":
+		icon(icolor,x+40,y+39,3)
+		start+=54
+	txt(title,start,y+25,24,MUTE if disabled else INK,0,x+w-56-start)
+	txt(sub,start,y+53,21,RED if disabled else BLUE,0,x+w-56-start)
+	txt(">",x+w-30,y+37,28,EDGE,1)
+func dialog(title,ico,h=490,w=696,close=true):
+	fill(0,0,1536,864,Color("10152f9c"))
+	hits.clear()
+	dialog_x=(1536-w)/2
+	dialog_w=w
+	var x=dialog_x
+	var y=(864-h)/2
+	top=y+98
+	box(x,y,w,h,PAPER,false,9)
+	slab(x+5,y+5,w-10,68,NAVY,4)
+	fill(x+5,y+67,w-10,6,INK)
+	fill(x+5,y+73,w-10,3,GOLD)
+	icon(ico,x+42,y+38,3)
+	txt(title,x+79,y+37,30,LIGHT,0,w-155)
+	if close: button("close","×",x+w-65,y+13,50,46,GOLD)
+func primary(id,label,y,ico=""):
+	button(id,label,dialog_x+28,y,dialog_w-56,60,GOLD,ico)
+func duo(left,a,right,b,y):
+	button(left,a,dialog_x+28,y,(dialog_w-70)/2,58)
+	button(right,b,775,y,(dialog_w-70)/2,58,GOLD)
+func rule(y):
+	fill(dialog_x+30,y,dialog_w-60,2,Color("deba91"))
+
+func hud():
+	var on=panel==""
+	var hover=on and hit("profile",22,22,370,112)
+	box(22,22,370,112,PAPER,hover)
+	slab(34,34,86,86,INK,5)
+	slab(37,37,80,80,Color("89d6e4"),4)
+	fill(38,91,78,22,Color("58accc"))
+	var hero=px.person(0,false,0,fmod(clock,5.0)>4.84,s.level)
+	draw_texture_rect_region(hero,Rect2(38,38,78,78),Rect2(0,0,26,26))
+	txt("林小满",134,51,24)
+	txt(run.title(),134,91,21,BLUE)
+	for i in 2:
+		var v=s.energy if i==0 else s.mood
+		var y=56+i*40
+		icon("bolt" if i==0 else "heart",228,y,2)
+		meter(249,y-10,87,20,v,100,Color("43cf93") if i==0 else Color("fd7175"))
+		txt(v,376,y,20,RED if v<=20 else INK,2)
+	box(580,22,376,68)
+	icon("sun" if s.hour<18 else "moon",618,55,3)
+	txt("第 %d 天"%s.day,700,55,24,INK,1,96)
+	txt(Career.DAYS[run.weekday()],785,55,24,GREEN if run.weekend() else BLUE,1)
+	fill(827,37,3,36,Color("d3a677"))
+	txt("%02d:00"%s.hour,891,55,28,INK,1)
+	hover=on and hit("ledger",1220,22,209,68)
+	box(1220,22,209,68,PAPER,hover)
+	icon("coin",1259,55,3)
+	txt("¥ "+money(s.money),1408,55,28,INK,2,122)
+	hover=on and hit("settings",1444,22,70,68)
+	box(1444,22,70,68,GOLD if hover else PAPER)
+	icon("gear",1479,55,3)
+	if not on: return
+	if s.level:
+		var track=hit("project",22,673,379,54)
+		box(22,673,379,54,GOLD if track else PAPER,track)
+		icon("note",52,700,2)
+		txt(run.project_brief(),79,700,22,RED if s.deadline==s.day else INK,0,278)
+		txt("P",375,700,22,BLUE,1)
+	var task_name="初来乍到"
+	var hint="选择一家公司入职"
+	if s.firm>=0:
+		task_name=run.firm()[0]+" · "+run.title()
+		if run.weekend(): hint="周末休息 · 进修或做兼职"
+		elif run.qualifies() and not s.reviewed: hint="已达标，去会议桌申请晋升"
+		elif s.paid: hint="今日已交付 · 继续提升自己"
+		else: hint="今日交付  %d / %d    20:00 前"%[s.done,run.target()]
+	hover=hit("mission",22,740,392,101)
+	box(22,740,392,101,NAVY,hover)
+	icon("flag",64,790,3)
+	txt(task_name,101,771,24,GOLD,0,277)
+	txt(hint,101,809,22,LIGHT,0,286)
+	txt(">",389,790,24,GOLD,1)
+	for i in 4:
+		var x=1138+i*96
+		var id=["profile","ledger","help","sleep"][i]
+		var active=hit(id,x,750,86,91)
+		var y=746 if active else 750
+		box(x,y,86,91,GOLD if active or i==3 else PAPER,active)
+		icon(["case","book","note","moon"][i],x+43,y+31,3)
+		txt(["履历","账本","指南","睡觉"][i],x+43,y+67,20,INK,1)
+func money(n):
+	var v=str(abs(n))
+	var result=""
+	for i in v.length():
+		if i and (v.length()-i)%3==0: result+=","
+		result+=v[i]
+	return ("-" if n<0 else "")+result
+
+func toast_draw():
+	if toast_time>0 and panel=="":
+		var w=clampf(FONT.get_string_size(toast,HORIZONTAL_ALIGNMENT_LEFT,-1,24).x+64,300,950)
+		box(768-w/2,119,w,57,NAVY,true)
+		txt(toast,768,146,24,LIGHT,1,w-30)

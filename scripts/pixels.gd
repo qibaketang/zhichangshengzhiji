@@ -1,0 +1,151 @@
+extends RefCounted
+# Original pixel sprites. Each row describes one scan line. The feet are the pivot.
+const HEAD = [
+"...........kk...k.......",
+".......kkkkbbkkkbk......",
+".....kkbhhhbbbbbbkk.....",
+"...kkbhhhnnnnhbbbbbk....",
+"..kbbhhnhhhhhhhhbbbbkk..",
+"...kbhhhbbbbbbhhbbbbbk..",
+"..kbhbbbcbbbbbbbcbbbk...",
+"..kbbbbcccbbbcbbbcbbbk..",
+".kbbcbccbcbbccbbbcbbbk..",
+"..kbcccbscccscccbbcck...",
+"..kcccbspssspssccbcck...",
+"..kcccspppppppppsccck...",
+"...kcspcccptppcccpck....",
+"..kscptkkppppppkkpckk...",
+"..kpsptkwppppppkwpspk...",
+"..kssppkkppppppkkppsk...",
+"...kkprrpppppppprrpk....",
+".....ksppppccppppsk.....",
+"......kkssppppsskk......",
+"........kksssskk........"]
+const BACK=[
+"..kcccbcccccccccbccck...",
+"..kcccccbccbccbccccck...",
+"...kccccccccccccccck....",
+"..kscccccccccccccccsk...",
+"..kpscccccccccccccspk..",
+"...kkcccccccccccccck....",
+".....kcccbccccbccck.....",
+"......kkcccccccckk......",
+"........kksssskk........"]
+const BODY=[
+"......kkwwksskwkkk......",
+".....kmdwwwkkwwydwk.....",
+"....kmwwwdkffkydwwwk....",
+"....kwwwwwwffydwwwdk....",
+"....kdmkdwwfyfwwkmdk....",
+"....kppkdwdyffwwkppk....",
+"....kskkdyydkfwdkspk....",
+"....kkoyyyddddddkkkk....",
+"....kyoookkkkkkkk.......",
+"....koyyokvvvveek.......",
+"....koyookvvkevek.......",
+"....kkkkkevkkkeek.......",
+"......kkkke..kkkk.......",
+".....kceekk..keeeck.....",
+".....kkkkkk..kkkkkk....."]
+const PALETTE={
+	"k":"1c1930","b":"513043","c":"322235","h":"825046","n":"ae6850",
+	"p":"ffdbac","t":"ffedc6","s":"ec9a77","r":"f68a74","w":"fff9e9",
+	"d":"acd1e5","m":"6285ac","f":"1d66b4","v":"3e4768","e":"242843",
+	"o":"a75037","y":"f0a347"}
+var cache={}
+func person(index:int, back:bool, step:int, blink:bool, level:int=0) -> Texture2D:
+	var key=[index,back,step,blink,level]
+	if cache.has(key): return cache[key]
+	var pal=PALETTE.duplicate()
+	if index==0:
+		if level>=1: pal.f="d84642"
+		if level>=2: pal.merge({"w":"7bb5df","d":"4869a8","m":"394377","f":"f9c651"},true)
+		if level>=3: pal.merge({"w":"465080","d":"303259","m":"292943","f":"ff7471"},true)
+		if level==4: pal.merge({"w":"36405d","d":"242741","m":"202134","f":"ffc83f","o":"92364b"},true)
+	match index:
+		1: pal.merge({"b":"be6044","h":"f09053","c":"863c39","n":"ffcb73","w":"9eeccc","d":"33a59d","f":"ed7047"},true)
+		2: pal.merge({"b":"2d355c","c":"20213f","h":"454d79","n":"666a9c","w":"ffcc5e","d":"dc8454","f":"f9f2ce"},true)
+		3: pal.merge({"b":"62394b","h":"a44958","n":"db7061","w":"ff9488","d":"ae4c68","f":"fff4dc"},true)
+	var rows=HEAD.duplicate()
+	if back:
+		rows.resize(11)
+		rows.append_array(BACK)
+	elif blink:
+		for j in [13,14,15]:
+			rows[j]=rows[j].substr(0,7)+("ccppppppcc" if j==15 else "pppppppppp")+rows[j].substr(17)
+	rows.append_array(BODY)
+	var im=Image.create(26,37,false,Image.FORMAT_RGBA8)
+	if index==1:
+		# Long hair behind the shoulders.
+		im.fill_rect(Rect2i(3,9,19,14),Color(pal.k))
+		im.fill_rect(Rect2i(4,9,17,13),Color(pal.b))
+		im.fill_rect(Rect2i(4,20,17,2),Color(pal.c))
+		rows[0]=".........kkkkkk........."
+		rows[1]="......kkkhhhhhbkkk......"
+		rows[2]="....kkhhnnnnnnhhbbkk...."
+	if index==3:
+		im.fill_rect(Rect2i(18,3,7,8),Color(pal.k))
+		im.fill_rect(Rect2i(19,4,5,6),Color(pal.b))
+		im.fill_rect(Rect2i(20,4,3,2),Color(pal.h))
+		im.fill_rect(Rect2i(19,8,4,2),Color(pal.y))
+		rows[0]="........................"
+		rows[1]=".......kkkkkkkkk........"
+	for y in rows.size():
+		for x in rows[y].length():
+			var code=rows[y][x]
+			if code==".": continue
+			var ix=x+1
+			var iy=y
+			if back and y>=20 and y<=26 and x>=8 and x<=15: code="d" if y==26 else "w"
+			if y>28 and step!=0:
+				var lift=(x<12)==(step>0)
+				if lift and y>30: iy-=2
+				if y>31: ix+=-1 if x<12 else 1
+			im.set_pixel(ix,iy,Color(pal[code]))
+	if index==2 and not back:
+		for x in [6,14]:
+			im.fill_rect(Rect2i(x,12,6,1),Color(pal.k))
+			im.fill_rect(Rect2i(x,16,6,1),Color(pal.k))
+			im.fill_rect(Rect2i(x,13,1,3),Color(pal.k))
+			im.fill_rect(Rect2i(x+5,13,1,3),Color(pal.k))
+		im.fill_rect(Rect2i(12,13,2,1),Color(pal.k))
+	if index==0 and level>=2 and not back:
+		im.fill_rect(Rect2i(11,20,4,1),Color("fff5e7"))
+		im.fill_rect(Rect2i(10,21,2,2),Color("fff5e7"))
+		im.fill_rect(Rect2i(14,21,2,2),Color("fff5e7"))
+		im.fill_rect(Rect2i(16,24,2,1),Color("fff5e7"))
+	var tex=ImageTexture.create_from_image(im)
+	cache[key]=tex
+	return tex
+
+const ICONS={
+"coin":[
+"....kkkkkk....","..kkllllllkk..",".klyyyyyyyylk.",".klyyoooyyydk.","klyyollloyyydk","klyyolyloyyydk","klyyolyloyyydk","klyyolyloyyydk","klyyollloyyydk",".klyyoooyyydk.",".klyyyyyyyddk.","..kkddddddkk..","....kkkkkk...."],
+"bolt":[".......kkk..","......klyk..",".....klyk...","....klyyk...","...klyyk....","..klyyykkkk.","..kyyyyyydk.","..kkkkyydk..","....klydk...","....kydk....","...kydk.....","...kdk......","...kk......."],
+"heart":["..kkk...kkk..",".krrrkkkrrrk.","krwwrrrrrrrrk","krwrrrrrrrrrk","krrrrrrrrrrrk","krrrrrrrrrrak",".krrrrrrrrak.",".karrrrrraak.","..karrrraak..","...karraak...","....kaoak....",".....kak.....","......k......"],
+"sun":["......k......","..k..kyk..k..",".kyk..k..kyk.","..k.kkkkk.k..","...klyyyyk...","..klyyyyyyk..","kyklyyyyyykyk","..kyyyyyydk..","...kyyyydk...","..k.kkkkk.k..",".kyk..k..kyk.","..k..kyk..k..","......k......"],
+"moon":[".....kkkkk...","...kkllyk....","..klyyyk.....",".klyyyk...y..",".klyyyk..yyy.","klyyyyk...y..","klyyyyk......","klyyyyyk....k",".kyyyyyykkkdk",".kdyyyyyyyydk","..kddyyyyydk.","...kkddddkk..",".....kkkk...."],
+"case":[".....kkkkk.....","....kwwwwwk....","....kkkkkkk....",".kkkkkkkkkkkkk.","kyyyyyyyyyyyyok","kddddddddddddok","kddddkkkdddddok","koookyyykoooook","kdddklllkddddok","kdddkkkkkddddok","kddddddddddddok","koooooooooooook",".kkkkkkkkkkkkk."],
+"note":["....kkkkkk....","..kkggggggkk..",".klkwwwwwwklk.","kgwkkkkkkkkwgk","kgwwwwwwwwwwgk","kgwwkkkkkkwwgk","kgwwwwwwwwwwgk","kgwwkkkkkkwwgk","kgwwwwwwwwwwgk","kgwwkkkwwywwgk","kgwwwwwwyyywgk","kgwwwwwyyyyygk","kgwwwwwwyywwgk","kggggggggggggk",".kkkkkkkkkkkk."],
+"chart":[".kkkkkkkkkkkkk.",".kwwwwwwwwwwwk.",".kwgggwwwwwwwk.",".kwwwwwwwrrrwk.",".kwwwwwrrwrrwk.",".kwrrwrwwwrwwk.",".krwwrwwgggwwk.",".kwwwwwwgggwwk.",".kwwgggwgggwwk.",".kwwgggwgggwwk.",".kwwgggwgggwwk.",".kkkkkkkkkkkkk."],
+"home":["......kkk......",".....krrrk.kk..","....krrarrkak..","...krrallrrkk..","..krrallllrrk..",".krrallllllrrk.","krrallllllllrrk","kkkllllwwlllkkk","..klbbwwwwbbk..","..klbbkookbbk..","..klllkoykllk..","..klllkookllk..","..kkkkkkkkkkk.."],
+"cup":["....k..k......","...kwkkwk.....","....k..k......",".kkkkkkkkkkk..","kwwwwwwwwwwwk.","kkoooooooookkk","kwwwwwwwwwkwbk","kwwwwrrwwwkwbk","kbwwwwwwwbkkk.",".kbwwwwwbk....","..kkkkkkk.....","kbbbbbbbbbbk..",".kkkkkkkkkk..."],
+"book":["..kkkkkkkkkk..",".kyyyyyyyyyyk.","krkkkkkkkkkrk.","kakwwwwwwwkrk.","kakwwwwwwwkrk.","kakwwkkwwwkrk.","kakwwwwwwwkrk.","kakwwwwwwwkrk.","kakkkkkkkkkrk.","kakrrrrrrrrrk.","kakrrrrrrrrrk.","kkkkkkkkkkkkk.","kbwwwwwwwwwbk.",".kkkkkkkkkkk.."],
+"gear":[".....kkkkk.....","..kk.kbbbk.kk..",".kbbkkbbbkkbbk.",".kbggbbbbbbgbk.","..kgbbkkkbbgk..","kkgbbkkkkkbbgkk","kbbbbkwwwkbbbbk","kbbbgkwwwkgbbbk","kggbgkwwwkgbggk","kkgbbgkkkgbbgkk","..kgbbgggbbgk..",".kbggbbbbbggbk.",".kggkkgbgkkggk.","..kk.kgggk.kk..",".....kkkkk....."],
+"star":["......k......",".....klk.....",".....kyk.....","....klyyk....","kkkklyyyykkkk","klyyyyyyyyydk",".klyyyyyyydk.","..klyyyyydk..","...kyyyyydk..","..klyyyyydk..","..kyydkdyydk.","..kykk.kkyk..","..kk.....kk.."],
+"arrow":["kkkkkkkkkkkkk","klllllllllllk",".kyyyyyyyyyk.","..kyyyyyyyk..","...kyyyyydk..","....kyyydk...",".....kydk....","......k......"],
+"flag":[".kk...........",".kykkkkk...kk.",".kkrrrrrkkkrk.",".kkrlrrrrrrrk.",".kkrlrrrrrrak.",".kkrrrrrraaak.",".kkrrrkkrrrak.",".kkkkk..kkkkk.",".kwk..........",".kwk..........",".kwk..........",".kwk..........","kkkkk........."],
+"pin":["....kkkk....","..kkrrrrkk..",".krlrrrrrrk.",".krrkkkkrrk.","krrkwwwwkrrk","krrkwwwwkrrk",".krkwwwwkrk.",".krrkkkkrrk.","..krrrrrrk..","...krrrrk...","....krrk....",".....kk....."]
+}
+func icon(id:String) -> Texture2D:
+	if cache.has(id): return cache[id]
+	var rows=ICONS[id]
+	var palette={"k":"26203a","l":"fff8ae","y":"ffcf3f","o":"9f4a28","d":"f59132","a":"bd3956","r":"ff6067","w":"fffced","b":"90ceef","g":"4682b4"}
+	var im=Image.create(rows[0].length(),rows.size(),false,Image.FORMAT_RGBA8)
+	for y in rows.size():
+		for x in rows[y].length():
+			var code=rows[y][x]
+			if code!=".": im.set_pixel(x,y,Color(palette[code]))
+	var tex=ImageTexture.create_from_image(im)
+	cache[id]=tex
+	return tex
