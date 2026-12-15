@@ -25,6 +25,7 @@ func campaign(i,seed_value):
 	for d in range(55):
 		var s=r.s
 		if not r.weekend():
+			r.punch()
 			if s.mood<50: act(r,"rest")
 			act(r,"quiz")
 			if r.due(): act(r,"regular")
@@ -43,6 +44,7 @@ func campaign(i,seed_value):
 			act(r,"study")
 			act(r,"rest")
 		r.settle()
+		s.unread=false
 		if s.result!="":break
 	check(r.s.result=="win" and r.s.level==4,"campaign %s, %s, %s"%[i,r.s.day,r.s.result])
 	if seed_value==7: print("campaign ",r.firm()[0]," day ",r.s.day," funds ",r.s.money," earned days ",r.s.wages)
@@ -57,6 +59,7 @@ func start():
 	contract.s.level=1
 	contract.s.money=2000
 	contract.s.day=5
+	contract.punch()
 	contract.take_project(false)
 	check(contract.s.deadline==9,"Friday -> Tuesday")
 	contract.hire_support()
@@ -69,6 +72,8 @@ func start():
 	check(contract.project_reason()!="","weekend support")
 	contract.settle()
 	contract.settle()
+	contract.s.unread=false
+	contract.punch()
 	act(contract,"quiz")
 	var gold=contract.s.money
 	contract.hire_support()
@@ -85,6 +90,7 @@ func start():
 	check(contract.s.rep==rep-49 and contract.s.deadline==0,"late project")
 	var job=Career.new(55)
 	job.join_company(0)
+	job.punch()
 	act(job,"quiz")
 	var paid=job.s.money
 	act(job,"regular")
@@ -92,13 +98,16 @@ func start():
 	check(job.reason("quiz")!="","challenge cooldown")
 	job=Career.new(123)
 	job.join_company(2)
+	job.punch()
 	job.perform("quiz",(job.correct()+1)%3)
 	check(job.s.done==0 and job.s.rep==55,"wrong answer")
 	for i in 3: job.settle()
-	check(job.s.result=="fired","dismissal")
+	check(job.s.firm==-1 and job.s.result=="" and job.s.dismissed==1,"dismissal")
 	job=Career.new(13)
-	for i in 7:job.settle()
-	check(job.s.result=="broke" and job.s.money==850-7*55-980,"bankruptcy")
+	for i in 16:
+		job.settle()
+		job.s.unread=false
+	check(job.s.result=="broke" and job.s.money==0,"bankruptcy")
 	job=Career.new(1)
 	job.buy(0)
 	job.buy(0)
@@ -108,16 +117,22 @@ func start():
 	var game=load("res://main.tscn").instantiate()
 	root.add_child(game)
 	game.save_path="user://qa-%d.bin"%Time.get_ticks_usec()
+	game.activate("begin")
+	game.activate("skip")
+	game.activate("depart")
+	game.activate("close")
 	game.testing=false
 	game.sound=false
 	game.activate("go1")
 	for t in 100: game._process(1.0/60)
 	check(game.panel=="offer" and game.selected==1,"auto navigation")
-	game.activate("join")
+	game.activate("interview")
+	game.activate("reply1")
 	check(game.s.zone=="office" and game.s.firm==1,"enter office")
 	game.activate("go0")
 	for t in 100: game._process(1.0/60)
 	check(game.panel=="work","auto walk to station")
+	game.activate("punch")
 	game.activate("do_quiz")
 	check(game.panel=="quiz","challenge UI")
 	game.activate("answer"+str(game.run.correct()))
@@ -138,6 +153,7 @@ func start():
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	game.testing=true
 	game.activate("next")
+	if game.s.pending>=0: game.activate("choice1")
 	game.activate("go3")
 	for t in 120: game._process(1.0/60)
 	check(game.s.zone=="town","exit")

@@ -34,6 +34,18 @@ var dialog_x=0
 var dialog_w=0
 var top=0
 var history_page=0
+var last_points=-1
+var reward_time=0.0
+var reward_amount=0
+var timer=0.0
+var code_choices=[]
+var code_goal=0
+var code_score=0
+var code_miss=0
+var work_elapsed=0.0
+var ticket=""
+var reply=""
+func hero_id() -> int: return 4 if s.gender else 0
 
 func fill(x,y,w,h,c):
 	draw_rect(Rect2(x,y,w,h),c)
@@ -82,7 +94,7 @@ func hit(id,x,y,w,h):
 	hits.append([id,rect])
 	return rect.has_point(pointer) or (focus>=0 and hits.size()-1==focus)
 func button(id,title,x,y,w,h=56,color=LIGHT,ico="",disabled=false):
-	var active=hit(id,x,y,w,h)
+	var active=not disabled and hit(id,x,y,w,h)
 	var dy=-3 if active else 0
 	var c=Color("dfd5bd") if disabled else (Color("ffdc78") if active else color)
 	box(x,y+dy,w,h,c,active,4)
@@ -94,7 +106,7 @@ func button(id,title,x,y,w,h=56,color=LIGHT,ico="",disabled=false):
 func row(id,title,sub,y,icolor="",color=LIGHT,disabled=false):
 	var x=dialog_x+28
 	var w=dialog_w-56
-	var on=hit(id,x,y,w,78)
+	var on=not disabled and hit(id,x,y,w,78)
 	if on: y-=2
 	box(x,y,w,78,Color("e7dbc6") if disabled else (Color("ffe6a1") if on else color),on,4)
 	var start=x+22
@@ -129,31 +141,38 @@ func rule(y):
 
 func hud():
 	var on=panel==""
-	var hover=on and hit("profile",22,22,370,112)
-	box(22,22,370,112,PAPER,hover)
+	var hover=on and hit("profile",22,22,404,112)
+	box(22,22,404,112,PAPER,hover)
 	slab(34,34,86,86,INK,5)
 	slab(37,37,80,80,Color("89d6e4"),4)
 	fill(38,91,78,22,Color("58accc"))
-	var hero=px.person(0,false,0,fmod(clock,5.0)>4.84,s.level)
+	var hero=px.person(hero_id(),false,0,fmod(clock,5.0)>4.84,s.level)
 	draw_texture_rect_region(hero,Rect2(38,38,78,78),Rect2(0,0,26,26))
-	txt("林小满",134,51,24)
-	txt(run.title(),134,91,21,BLUE)
+	txt(s.player,134,51,24,INK,0,107)
+	txt("Lv.%d "%s.rank+run.title(),134,91,19,BLUE,0,112)
 	for i in 2:
 		var v=s.energy if i==0 else s.mood
 		var y=56+i*40
-		icon("bolt" if i==0 else "heart",228,y,2)
-		meter(249,y-10,87,20,v,100,Color("43cf93") if i==0 else Color("fd7175"))
-		txt(v,376,y,20,RED if v<=20 else INK,2)
-	box(580,22,376,68)
-	icon("sun" if s.hour<18 else "moon",618,55,3)
-	txt("第 %d 天"%s.day,700,55,24,INK,1,96)
-	txt(Career.DAYS[run.weekday()],785,55,24,GREEN if run.weekend() else BLUE,1)
-	fill(827,37,3,36,Color("d3a677"))
-	txt("%02d:00"%s.hour,891,55,28,INK,1)
-	hover=on and hit("ledger",1220,22,209,68)
-	box(1220,22,209,68,PAPER,hover)
-	icon("coin",1259,55,3)
-	txt("¥ "+money(s.money),1408,55,28,INK,2,122)
+		icon("bolt" if i==0 else "heart",269,y,2)
+		meter(290,y-10,87,20,v,100,Color("43cf93") if i==0 else Color("fd7175"))
+		txt(v,410,y,20,RED if v<=20 else INK,2)
+	box(544,22,448,64)
+	icon("sun" if s.hour<18 else "moon",580,54,2)
+	txt(run.date_label(),611,54,23,INK,0,154)
+	txt(Career.DAYS[run.weekday()],801,54,24,GREEN if run.weekend() else BLUE,1)
+	fill(848,36,3,36,Color("d3a677"))
+	txt(run.time_label(),921,54,30,INK,1)
+	if on:
+		for i in 4:
+			var n=[0,1,2,4][i]
+			button("speed"+str(n),["暂停","1×","2×","4×"][i],606+i*83,93,76,44,GOLD if n==s.speed else PAPER)
+	hover=on and hit("bank",1154,22,275,112)
+	box(1154,22,275,112,PAPER,hover)
+	for i in 2:
+		var y=54+i*46
+		icon("coin" if not i else "book",1187,y,2)
+		txt("现金" if not i else "欠款",1215,y,22,INK if not i else RED)
+		txt("¥ "+money(s.money if not i else run.outstanding()),1407,y,25,INK if not i else RED,2,137)
 	hover=on and hit("settings",1444,22,70,68)
 	box(1444,22,70,68,GOLD if hover else PAPER)
 	icon("gear",1479,55,3)
@@ -164,28 +183,33 @@ func hud():
 		icon("note",52,700,2)
 		txt(run.project_brief(),79,700,22,RED if s.deadline==s.day else INK,0,278)
 		txt("P",375,700,22,BLUE,1)
-	var task_name="初来乍到"
-	var hint="选择一家公司入职"
+	var task_name="第一个月 · 找到工作" if not s.dismissed else "重新出发 · 再次求职"
+	var hint="查看招聘，或用手机接单"
 	if s.firm>=0:
 		task_name=run.firm()[0]+" · "+run.title()
 		if run.weekend(): hint="周末休息 · 进修或做兼职"
+		elif not s.clocked: hint="去工位打卡   ·   11:00 前" if s.hour<11 else ("迟到 · 仍可前往打卡" if run.fits(2,20) else "今日下班 · 休息或接单")
 		elif run.qualifies() and not s.reviewed: hint="已达标，去会议桌申请晋升"
-		elif s.paid: hint="今日已交付 · 继续提升自己"
+		elif s.paid: hint="今日达标 · 应发 %d 元"%run.accrued()
 		else: hint="今日交付  %d / %d    20:00 前"%[s.done,run.target()]
+	if run.overdue():
+		task_name="逾期 %d 元 · 第 %d 天截止"%[run.overdue(),s.deadline_cash]
+		hint="已失去住所 · 补缴可恢复" if run.homeless() else "打开银行，补缴账单"
 	hover=hit("mission",22,740,392,101)
 	box(22,740,392,101,NAVY,hover)
 	icon("flag",64,790,3)
 	txt(task_name,101,771,24,GOLD,0,277)
 	txt(hint,101,809,22,LIGHT,0,286)
 	txt(">",389,790,24,GOLD,1)
-	for i in 4:
-		var x=1138+i*96
-		var id=["profile","ledger","help","sleep"][i]
+	for i in 5:
+		var x=1042+i*96
+		var id=["phone","bag","profile","map","sleep"][i]
 		var active=hit(id,x,750,86,91)
 		var y=746 if active else 750
-		box(x,y,86,91,GOLD if active or i==3 else PAPER,active)
-		icon(["case","book","note","moon"][i],x+43,y+31,3)
-		txt(["履历","账本","指南","睡觉"][i],x+43,y+67,20,INK,1)
+		box(x,y,86,91,GOLD if active or i==0 else PAPER,active)
+		icon(["phone","case","note","pin","moon"][i],x+43,y+31,3)
+		txt(["手机","背包","人物","地图","睡觉"][i],x+43,y+67,20,INK,1)
+		if i==2 and s.points>0: icon("star",x+78,y+7,2)
 func money(n):
 	var v=str(abs(n))
 	var result=""
@@ -195,7 +219,11 @@ func money(n):
 	return ("-" if n<0 else "")+result
 
 func toast_draw():
+	if reward_time>0 and panel=="":
+		box(1125,151,304,55,NAVY,true)
+		icon("star",1156,178,2)
+		txt("成长奖励   能力点 +%d"%reward_amount,1191,178,22,GOLD)
 	if toast_time>0 and panel=="":
-		var w=clampf(FONT.get_string_size(toast,HORIZONTAL_ALIGNMENT_LEFT,-1,24).x+64,300,950)
-		box(768-w/2,119,w,57,NAVY,true)
-		txt(toast,768,146,24,LIGHT,1,w-30)
+		var w=clampf(FONT.get_string_size(toast,HORIZONTAL_ALIGNMENT_LEFT,-1,24).x+64,300,680)
+		box(768-w/2,153,w,57,NAVY,true)
+		txt(toast,768,180,24,LIGHT,1,w-30)

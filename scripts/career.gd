@@ -1,50 +1,122 @@
-extends "res://scripts/content.gd"
+extends "res://scripts/economy.gd"
 
-const RENT = 980
-const DAILY = 55
 const STATS = ["money","energy","mood","skill","rep","xp"]
 const LABELS = ["现金","体力","心情","专业","口碑","绩效"]
-var s: Dictionary
-var note := ""
-var notice := ""
-var report := ""
-var delta_text := ""
 
 func _init(seed_value: int = 0):
-	s = {"version":1, "day":1, "hour":8, "money":850, "energy":100, "mood":85, "firm":-1,
+	s = {"version":2, "day":1, "hour":8, "money":850, "energy":100, "mood":85, "firm":-1,
 		"level":0, "xp":0, "skill":0, "rep":60, "done":0, "paid":false, "team":false,
 		"studied":false, "nap":false, "side":false, "pending":-1, "event_today":false, "event_no":0,
 		"quiz":0, "challenge":false, "result":"", "seed":seed_value if seed_value else randi_range(1,99999),
 		"zone":"town", "income":0, "expense":0, "wages":0, "journal":[], "reviewed":false,
 		"pos":Vector2(768,631), "upgrades":[], "won":false,
 		"project_no":0, "deadline":0, "project_goal":0, "bonus":0, "penalty":0,
-		"progress":0,"support":false,"completed":0,"cooldown":0}
-	log_item("带着 850 元来到晴湾市")
+		"progress":0,"support":false,"completed":0,"cooldown":0,
+		"player":"林小满","gender":0,"mode":0,"abilities":[0,0,0,0,0],"points":5,
+		"growth":0,"rank":1,"badges":[],"company":"","job":"","clocked":false,"trial":false,
+		"attended":false,"minute":0.0,"speed":1,"closed":0,"unread":false,"last":{},
+		"base_pay":0,"perf_pay":0,"opening":850,"debt":5000,"prepaid":0,"arrears":0,
+		"unpaid_interest":0,"late_principal":0,"deadline_cash":0,"deposit":0,"deposit_floor":0,
+		"teamwork":0,"dismissed":0,"attempts":0,"challenge_score":0,"sprint":false}
 
-func weekday() -> int: return (s.day-1)%7
-func weekend() -> bool: return weekday()>=5
+	configure(0)
+
+func configure(mode:int):
+	s.mode=mode
+	s.money=plan()[1]
+	s.opening=s.money
+	s.debt=plan()[2]
+	s.journal.clear()
+	log_item("晴湾新生活 · 现金 %d  负债 %d"%[s.money,s.debt])
+
+func load_state(state:Dictionary) -> bool:
+	var version=state.get("version",0)
+	if version not in [1,2] or not state.has_all(["day","hour","zone","pos","firm","level","money","journal","pending","result","won"]): return false
+	if state.zone not in ["town","office","home"] or state.firm not in [-1,0,1,2] or state.level not in range(5): return false
+	if state.pending not in range(-1,EVENTS.size()) or (state.firm<0 and state.zone=="office"): return false
+	if state.result not in ["","broke","fired","win"] or not state.pos is Vector2: return false
+	if version==2:
+		if not state.has_all(s.keys()) or state.mode not in range(3) or state.abilities.size()!=5: return false
+		if state.company!="":
+			var id=COMPANY_IDS.find(state.company)
+			if id<0 or state.job!=JOB_IDS[id]: return false
+			state.firm=id
+		elif state.firm!=-1: return false
+		s=state
+		return true
+	# Old saves already received daily pay. Only accrue from their next unpaid shift.
+	s.merge(state,true)
+	s.version=2
+	s.debt=0
+	s.closed=month()-1
+	s.opening=s.money
+	if s.firm>=0:
+		s.company=COMPANY_IDS[s.firm]
+		s.job=JOB_IDS[s.firm]
+		s.clocked=true
+		s.attended=s.paid
+	if s.firm>=0 and (s.wages>0 or s.level>0): s.badges.append("trial")
+	for n in s.level: s.badges.append("promotion"+str(n+1))
+	if s.won: s.badges.append("partner")
+	if s.result=="fired":
+		s.result=""
+		dismiss()
+	log_item("继承旧旅程 · 免除创业债务")
+	return true
+
 func firm() -> Array: return FIRMS[s.firm] if s.firm >= 0 else []
 func title() -> String: return ROLES[s.level] if s.firm>=0 else "求职中"
-func salary() -> int: return firm()[2]+s.level*85 if s.firm>=0 else 0
 func target() -> int: return firm()[3] if s.firm>=0 else 0
-func bill() -> int: return DAILY + (RENT if weekday()==6 else 0)
 func due() -> bool: return s.firm>=0 and not weekend() and not s.paid
 func qualifies() -> bool:
-	if s.level>=GOALS.size() or s.firm<0: return false
+	if s.level>=GOALS.size() or s.firm<0 or s.trial: return false
 	var g=GOALS[s.level]
 	return s.xp>=g[0] and s.skill>=g[1] and s.rep>=g[2]
-func log_item(item: String):
-	s.journal.push_front("D%02d  %02d:00   "%[s.day,s.hour]+item)
-	if s.journal.size()>48: s.journal.pop_back()
-func cash(amount:int):
-	s.money+=amount
-	if amount>0: s.income+=amount
-	else: s.expense-=amount
+
 func join_company(id:int):
-	if s.firm>=0 or id<0 or id>2 or s.hour>15: return
+	if s.firm>=0 or id<0 or id>2 or s.hour>=16: return
 	s.firm=id
+	s.company=COMPANY_IDS[id]
+	s.job=JOB_IDS[id]
+	s.trial=true
+	s.rep=maxi(s.rep,60)
+	s.clocked=false
 	log_item("入职"+firm()[0]+" · 实习生")
-	note="入职成功！去工位完成今天的交付。"
+	note="录用成功！去我的工位打卡，首次达标即可转正。"
+
+func punch():
+	if not due() or s.clocked or not fits(2,20): return
+	s.clocked=true
+	var late=s.hour>=11
+	if late: s.rep=maxi(0,s.rep-5)
+	note="迟到，口碑 -5" if late else "打卡成功"
+	log_item(note)
+	check_end()
+
+func dismiss():
+	if s.firm<0: return
+	if s.deadline: close_project()
+	s.firm=-1
+	s.company=""
+	s.job=""
+	s.level=0
+	s.xp=0
+	s.rep=0
+	s.clocked=false
+	s.trial=false
+	s.dismissed+=1
+	s.zone="town"
+	s.pos=Vector2(768,631)
+	note="已被辞退，已赚工资保留。可重新求职。"
+	log_item(note)
+
+func grow(points:int):
+	s.growth+=points
+	while s.growth>=s.rank*40:
+		s.growth-=s.rank*40
+		s.rank+=1
+		s.points+=2
+		log_item("人物升到 Lv.%d · 能力点 +2"%s.rank)
 
 func task() -> Array: return TASKS[s.firm][(s.quiz+s.seed)%TASKS[s.firm].size()]
 func correct() -> int: return ((s.quiz+1)*17 + s.quiz*s.quiz*7 + s.seed + s.day*5 + s.level)%3
@@ -60,20 +132,21 @@ func effects(a:Array) -> String:
 func action(id:String) -> Array:
 	var creative=s.firm==1
 	var study_bonus=2 if "desk" in s.upgrades else 0
-	var comfort=4 if "chair" in s.upgrades else 0
-	var focus=3 if s.mood>=75 else (-4 if s.mood<25 else 0)
+	var comfort=(4 if "chair" in s.upgrades else 0)+mini(12,s.abilities[3]*2)
+	var focus=(3 if s.mood>=75 else (-4 if s.mood<25 else 0))+s.abilities[0]*2
 	var work_name=firm()[6] if s.firm>=0 else "工作"
 	match id:
 		"regular": return [work_name,2,0,(-16 if creative else -20)+comfort,-5,2 if s.firm==0 else 1,0,13+focus]
 		"quiz": return ["攻坚任务",2,0,(-23 if creative else -27)+comfort,-7,2,3,32+focus+(5 if s.firm==2 else 0)]
-		"team": return ["和同事复盘",2,0,-12,5,2,8,8]
+		"team": return ["和同事复盘",2,0,-12,5,2,8+s.abilities[1]*2,8]
 		"break": return ["茶水间小憩",1,0,18,9,0,0,0]
 		"study": return ["在线进修",2,45,-16,-4,4+study_bonus,0,0]
 		"meal": return ["做一顿晚餐",1,26,17,13,0,0,0]
 		"rest": return ["躺在沙发上听歌",2,0,10,22,0,0,0]
 		"coffee": return ["海盐拿铁",1,32,24,8,0,0,0]
 		"cake": return ["草莓千层套餐",1,68,16,29,0,0,0]
-		"side": return ["帮忙顶班",3,-120,-32,-8,0,0,0]
+		"side": return ["咖啡馆顶班",3,-260-s.abilities[2]*30,-32,-8,0,0,0]
+		"freelance": return ["远程接单",3,-430-s.abilities[2]*30,-28,-6,2,0,0]
 	return []
 
 func reason(id:String) -> String:
@@ -82,14 +155,16 @@ func reason(id:String) -> String:
 	if id in ["regular","quiz","team"]:
 		if s.firm<0: return "请先入职"
 		if weekend(): return "周末休息，周一再来"
-		if s.hour+int(a[1])>20: return "已过上班时间，20:00 截止"
+		if not s.clocked: return "请先在工位打卡"
+		if not fits(a[1],20): return "已过上班时间，20:00 截止"
 		if id=="team" and s.team: return "今天已复盘"
 		if id=="quiz" and s.challenge: return "今天已挑战"
 		if s.mood<15: return "心情低于 15，先去放松一下"
 	if id=="study" and s.studied: return "今天已进修"
-	if id=="side" and s.side: return "今天已顶班"
+	if id=="freelance" and s.skill<8: return "专业达到 8 解锁高薪接单"
+	if id in ["side","freelance"] and s.side: return "今天已做过兼职"
 	if id=="break" and s.nap: return "今天已小憩"
-	if s.hour+a[1]>22: return "时间不足，22:00 结束一天"
+	if not fits(a[1]): return "时间不足，22:00 结束一天"
 	if s.energy+a[3]<0: return "体力不足，先休息或用餐"
 	if s.money<a[2]: return "现金不足"
 	return ""
@@ -110,6 +185,11 @@ func perform(id:String, choice:int=-1):
 		succeeded=choice==correct()
 		desc=task()[5]
 		a[0]=task()[0]
+		if s.sprint:
+			succeeded=s.challenge_score>=6
+			desc="已正确核对 %d 个编号。"%s.challenge_score+("快速交付，额外获得 15 点绩效。" if succeeded else "至少核对 6 个，且失误少于 3 次才能通过。")
+			a[0]="限时核对"
+			a[7]+=15
 		s.quiz+=1
 		s.challenge=true
 		if not succeeded:
@@ -117,10 +197,19 @@ func perform(id:String, choice:int=-1):
 			a[5]=1
 			a[6]=-5
 			a[7]=4
-	if id=="team": s.team=true
+	if id=="team":
+		s.team=true
+		s.teamwork+=1
 	if id=="study": s.studied=true
 	if id=="break": s.nap=true
-	if id=="side": s.side=true
+	if id in ["side","freelance"]:
+		s.side=true
+		unlock("side","第一笔兼职收入")
+	if id in ["quiz","regular","study","team","freelance"]: grow(10)
+	if id in ["quiz","regular"] and not s.attended:
+		s.attended=true
+		s.base_pay+=int(salary()/5.0)
+		log_item("出勤 · 应发底薪 +%d 元"%int(salary()/5.0))
 	s.hour+=a[1]
 	var effect=[a[0],-a[2],a[3],a[4],a[5],a[6],a[7]]
 	apply_stats(effect)
@@ -132,12 +221,16 @@ func perform(id:String, choice:int=-1):
 		s.done+=2 if id=="quiz" else 1
 		if due() and s.done>=target():
 			s.paid=true
-			cash(salary())
+			s.perf_pay+=bonus_today()
 			s.wages+=1
 			s.rep=mini(100,s.rep+4)
 			if s.firm==1: s.mood=mini(100,s.mood+10)
-			notice="交付达标！日薪 +%d 元   口碑 +4"%salary()+("   心情 +10" if s.firm==1 else "")
-			log_item("交付达标，日薪 +%d 元"%salary())
+			notice="今日达标！本月应发 %d 元   口碑 +4"%accrued()
+			log_item("交付达标 · 应发奖金 +%d 元"%bonus_today())
+			if s.trial:
+				s.trial=false
+				unlock("trial","试用通过")
+				notice="转正成功！本月应发 %d 元，已开放晋升。"%accrued()
 			note=notice
 	if succeeded and id in ["regular","quiz","team"] and s.deadline:
 		progress_project(2 if id=="quiz" else 1)
@@ -165,14 +258,16 @@ func respond(index:int):
 	check_end()
 
 func promote():
-	if not qualifies() or s.pending>=0 or s.reviewed or weekend() or s.hour>=20: return
+	if not qualifies() or s.pending>=0 or s.reviewed or weekend() or not fits(1,20): return
 	s.level+=1
 	s.xp=0
 	s.hour+=1
 	s.reviewed=true
 	cash(s.level*180)
 	log_item("晋升"+ROLES[s.level]+"  +%d 元"%(s.level*180))
+	unlock("promotion"+str(s.level),"新工牌 · "+title())
 	if s.level==4:
+		unlock("partner","职场王者")
 		s.won=true
 		s.result="win"
 
@@ -190,13 +285,13 @@ func buy(i:int):
 	note="已购入"+item[1]
 
 func check_end():
-	if s.money<0: s.result="broke"
-	elif s.rep<=0: s.result="fired"
+	if s.rep<=0 and s.firm>=0: dismiss()
 
 func settle():
-	if s.pending>=0 or s.result!="": return
+	if s.pending>=0 or s.result!="" or s.unread: return
 	var missed=due()
 	var loss=loss_tonight()
+	var previous=s.dismissed
 	if s.deadline==s.day:
 		s.rep=maxi(0,s.rep-s.penalty)
 		log_item("项目逾期，口碑 -%d"%s.penalty)
@@ -204,23 +299,26 @@ func settle():
 	if missed:
 		s.rep=maxi(0,s.rep-25)
 		log_item("未完成交付，口碑 -25")
-	cash(-bill())
-	log_item("生活费"+("与房租" if weekday()==6 else "")+"  -%d 元"%bill())
+	check_end()
+	settle_month()
 	report="第 %d 天   收入 %d 元   支出 %d 元   结余 %+d 元"%[s.day,s.income,s.expense,s.income-s.expense]
 	note="未达标，扣除 %d 口碑"%loss if loss else ("交付已完成" if s.paid else "休整结束")
-	check_end()
-	if s.result!="": return
-	var bed="bed" in s.upgrades
+	if previous!=s.dismissed: note="口碑归零，已被辞退。已赚的工资保留，可重新求职。"
+	if s.deadline_cash and s.day>=s.deadline_cash and overdue()>0:
+		s.result="broke"
+		return
+	var bed="bed" in s.upgrades and not homeless()
 	var early=s.hour<=19
-	s.energy=mini(100,s.energy+55+(15 if early else 0)+(20 if bed else 0))
+	s.energy=mini(100,s.energy+(35 if homeless() else 55)+(15 if early else 0)+(20 if bed else 0)+s.abilities[4]*5)
 	s.mood=mini(100,s.mood+10+(5 if early else 0)+(8 if bed else 0))
 	s.day+=1
 	s.hour=8
-	for k in ["paid","team","studied","nap","side","event_today","challenge","reviewed","support"]: s[k]=false
-	for k in ["done","income","expense"]: s[k]=0
+	s.minute=0.0
+	notice=""
+	for k in ["paid","team","studied","nap","side","event_today","challenge","reviewed","support","clocked","attended","sprint"]: s[k]=false
+	for k in ["done","income","expense","challenge_score"]: s[k]=0
 	s.zone="town"
 	s.pos=Vector2(768,631)
-
 
 # A contract occupies three working days and may span a weekend.
 const PROJECTS=[

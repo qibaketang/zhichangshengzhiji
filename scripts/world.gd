@@ -86,7 +86,7 @@ func actor(pos:Vector2,idx:int,walk:bool,left:bool,back:bool,zoom:float,t:float)
 	draw_set_transform(pos.round(),0,Vector2(-1,1) if left else Vector2.ONE)
 	slab(-w*0.46,-7,w*0.92,13,Color("392b464f"),4)
 	slab(-w*0.26,-5,w*0.52,8,Color("35263e66"),3)
-	var sprite=px.person(idx,back,footstep,fmod(t+idx,4.25)>4.08,s.level if idx==0 else 0)
+	var sprite=px.person(hero_id() if idx==0 else idx,back,footstep,fmod(t+idx,4.25)>4.08,s.level if idx==0 else 0)
 	draw_texture_rect(sprite,Rect2(-w*0.5,-h+zoom*2-lift,w,h),false)
 	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 
@@ -135,9 +135,20 @@ func scenery():
 	else:
 		if s.zone=="office" and s.hour>=17: fill(0,0,1536,864,Color("fb773132"))
 		if s.zone=="home" and s.hour<16: fill(0,0,1536,864,Color("fff7d11a"))
-		actor(s.pos,0,walking,facing_left,facing_up,4.15,walk_clock if walking else clock)
+		if s.zone=="office" and not run.weekend() and s.hour<20:
+			var wave=sin(clock*0.54)
+			var bx=(1118 if s.hour in [12,13] else 707)+wave*185
+			actor(Vector2(bx,517),2,abs(wave)<0.93,cos(clock*0.54)<0,false,3.0,clock)
+			if s.hour<18: actor(Vector2(1317 if s.hour<14 else 954,534),3,false,true,s.hour>=14,3.15,clock*0.85)
+			if panel=="" and s.level>0 and fmod(clock,13.0)<4.0:
+				slab(bx-110,371,220,40,INK)
+				txt("辛苦了，"+run.title()+"！",bx,391,20,LIGHT,1)
+		if panel=="working":
+			actor(Vector2(251,545),0,false,false,true,4.15,clock)
+			for i in 3: icon("star",217+i*34,391-abs(sin(clock*6+i))*30,1.8)
+		else: actor(s.pos,0,walking,facing_left,facing_up,4.15,walk_clock if walking else clock)
 	var ay=s.pos.y-(164 if s.zone=="home" or s.zone=="office" else 135)
-	if ay>410: icon("arrow",s.pos.x,ay+round(4*sin(clock*4)),2)
+	if ay>410 and panel!="working": icon("arrow",s.pos.x,ay+round(4*sin(clock*4)),2)
 	if auto_walk and dest<0:
 		draw_arc(target_pos,12,0,TAU,10,LIGHT,3)
 	for i in spots().size():
@@ -147,6 +158,7 @@ func scenery():
 		var x=place[2].x
 		var y=place[2].y
 		var title=place[0]
+		if s.zone=="office" and i==0 and s.level>0: title=run.title()+"工位"
 		var w=80+title.length()*24
 		if panel=="" and hit("go"+str(i),x-w/2,y-27,w,62): hov=true
 		var active=hov or (auto_walk and dest==i)
@@ -161,7 +173,7 @@ func scenery():
 	if panel=="": controls()
 func controls():
 	var near=nearby()
-	var hint="WASD  移动     E  互动     鼠标点击前往"
+	var hint="WASD 移动   E 互动   H 指南"
 	if near>=0: hint="按 E 互动   ·   "+spots()[near][0]
 	elif auto_walk and dest>=0: hint="前往  "+spots()[dest][0]
 	var w=FONT.get_string_size(hint,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x+44

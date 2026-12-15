@@ -1,16 +1,18 @@
-extends "res://scripts/panels.gd"
+extends "res://scripts/front.gd"
 
-var save_path = "user://harbor.save"
+var save_path = "user://first_month.save"
 var testing=false
 var bgm=AudioStreamPlayer.new()
 var fx=AudioStreamPlayer.new()
 var tunes={}
+var from_backup=false
 var dirty=false
 var save_timer=0.0
 
 func _ready():
 	testing=Engine.has_meta("test_run")
 	s=run.s
+	init_field()
 	if not testing: restore()
 	get_window().min_size=Vector2i(896,504)
 	add_child(bgm)
@@ -23,9 +25,13 @@ func _ready():
 		bgm.stream.loop_mode=AudioStreamWAV.LOOP_FORWARD
 		bgm.stream.loop_end=bgm.stream.get_length()*bgm.stream.mix_rate
 		bgm.volume_db=-11
-		if music and not testing: bgm.play()
-	required_panel()
+		if music and not testing and DisplayServer.get_name()!="headless": bgm.play()
+	show_panel("title")
 	get_tree().auto_accept_quit=false
+
+func _exit_tree():
+	bgm.stop()
+	fx.stop()
 
 func play(key="select"):
 	if sound and tunes.has(key) and not testing:
@@ -38,26 +44,40 @@ func _notification(what):
 		persist()
 		get_tree().quit()
 
+func read_file(path:String):
+	if not FileAccess.file_exists(path): return {}
+	var f=FileAccess.open(path,FileAccess.READ)
+	if not f: return {}
+	var data=f.get_var(false)
+	f.close()
+	if not data is Dictionary or not data.get("state") is Dictionary: return {}
+	return data
+
 func restore():
+	locked=false
+	from_backup=false
 	for path in [save_path,save_path+".bak"]:
 		if not FileAccess.file_exists(path): continue
-		var f=FileAccess.open(path,FileAccess.READ)
-		if f==null: continue
-		var data=f.get_var(false)
-		f.close()
-		if not data is Dictionary or not data.has("state") or not data.state is Dictionary: continue
-		var state=data.state
-		if state.get("version")!=1 or not state.has_all(s.keys()): continue
-		if not state.zone in BACKGROUNDS or state.firm not in [-1,0,1,2] or state.level not in range(5): continue
-		run.s=state
+		locked=true
+		var data=read_file(path)
+		if not data: continue
+		if not data.state.get("version",0) is int or data.state.get("version",0)>2: return
+		if not run.load_state(data.state): continue
+		locked=false
+		from_backup=path!=save_path
+		existing=true
 		s=run.s
 		sound=data.get("sound",true)
 		music=data.get("music",true)
 		if data.get("full",false): get_window().mode=Window.MODE_FULLSCREEN
 		return
+	if not locked:
+		var old=read_file("user://harbor.save")
+		if old and old.state.get("version")==1 and Career.new().load_state(old.state):
+			legacy=old.state
 
 func persist():
-	if testing: return
+	if testing or not started or locked: return
 	var tmp=save_path+".tmp"
 	var f=FileAccess.open(tmp,FileAccess.WRITE)
 	saved_ok=false
@@ -68,11 +88,13 @@ func persist():
 	f.close()
 	if not ok: return
 	var dir=DirAccess.open("user://")
-	if FileAccess.file_exists(save_path) and dir.rename(save_path,save_path+".bak")!=OK: return
+	if not from_backup and FileAccess.file_exists(save_path) and dir.rename(save_path,save_path+".bak")!=OK: return
 	saved_ok=dir.rename(tmp,save_path)==OK
+	if saved_ok: from_backup=false
 	dirty=not saved_ok
 
 func show_panel(id:String):
+	field.visible=id=="creator"
 	panel=id
 	auto_walk=false
 	walking=false
@@ -82,6 +104,7 @@ func show_panel(id:String):
 	queue_redraw()
 func required_panel():
 	if s.result!="": show_panel("ending")
+	elif s.unread: show_panel("month")
 	elif s.pending>=0: show_panel("event")
 	elif s.hour>=22: show_panel("sleep")
 	else: show_panel("")
@@ -104,7 +127,9 @@ func enter_place(i):
 				if s.firm==i: visit("office",Vector2(768,665))
 				else: show_panel("offer")
 			elif i==3: show_panel("cafe")
-			elif i==4: visit("home",Vector2(768,665))
+			elif i==4:
+				if run.homeless(): show_panel("blocked")
+				else: visit("home",Vector2(768,665))
 		"office":
 			if i==3: visit("town",TOWN[s.firm][3])
 			else: show_panel(["work","meeting","lounge"][i])
@@ -113,9 +138,13 @@ func enter_place(i):
 			else: show_panel(["desk","sofa","sleep"][i])
 
 func select_goal():
+	if run.overdue() and not panel:
+		show_panel("bank")
+		return
 	if s.firm<0: show_panel("jobs")
+	elif run.weekend() and not panel: show_panel("sidejob")
 	elif s.zone=="office":
-		var meeting=panel=="profile" or (run.qualifies() and not s.reviewed)
+		var meeting=panel=="profile" or (run.qualifies() and not s.reviewed and s.clocked)
 		show_panel("")
 		walk_to(1 if meeting else 0)
 	else:
@@ -126,6 +155,7 @@ func select_goal():
 func resolve_action(id,choice=-1):
 	if run.reason(id)!="": return
 	if id=="quiz" and choice<0:
+		s.sprint=false
 		show_panel("quiz")
 		return
 	run.perform(id,choice)
@@ -139,9 +169,179 @@ func resolve_action(id,choice=-1):
 		required_panel()
 		notify_user(run.note)
 
+func start_creation():
+	draft=Career.new()
+	field.text=draft.s.player
+	page=0
+	show_panel("story")
+
+func allocate(state:Dictionary,i:int,amount:int):
+	if state.points<amount or state.abilities[i]+amount not in range(7): return
+	state.points-=amount
+	state.abilities[i]+=amount
+
+func front_action(id:String) -> bool:
+	if id.begins_with("plus") or id.begins_with("minus"):
+		var state=draft.s if panel=="creator" else s
+		allocate(state,id.right(1).to_int(),1 if id.begins_with("plus") else -1)
+		if panel!="creator": persist()
+		return true
+	if id.begins_with("mode"):
+		draft.configure(id.right(1).to_int())
+		return true
+	match id:
+		"begin":
+			if locked: return true
+			if existing: activate("restart")
+			else: start_creation()
+		"title":
+			show_panel("title")
+		"new": start_creation()
+		"resume","inherit":
+			if locked: return true
+			if id=="inherit":
+				if legacy.is_empty() or not run.load_state(legacy): return true
+				s=run.s
+			started=true
+			last_points=s.points
+			existing=true
+			required_panel()
+			if id=="inherit": persist()
+		"page":
+			page+=1
+			if page==STORY.size(): show_panel("creator")
+		"skip": show_panel("creator")
+		"male","female": draft.s.gender=int(id=="female")
+		"auto":
+			while draft.s.points:
+				allocate(draft.s,draft.s.abilities.find(draft.s.abilities.min()),1)
+		"depart":
+			if locked: return true
+			draft.s.player=field.text.strip_edges().left(6)
+			if draft.s.player.is_empty(): draft.s.player="林小满"
+			run=draft
+			s=run.s
+			started=true
+			existing=true
+			persist()
+			play("bonus")
+			show_panel("welcome")
+		_: return false
+	return true
+
+func next_ticket():
+	var prefix=["YF-","色号 ","凭证 "][s.firm]
+	var value=randi_range(1234,8988)
+	ticket=prefix+str(value)
+	code_choices=[ticket,prefix+str(value+[1,10,100].pick_random()),prefix+str(value-[1,10,100].pick_random())]
+	code_choices.shuffle()
+	hits.clear()
+
+func finish_ticket():
+	s.challenge_score=code_score
+	resolve_action("quiz",0)
+
+func handle_app(id:String) -> bool:
+	if id.begins_with("speed"):
+		s.speed=id.right(1).to_int()
+		persist()
+		return true
+	if id.begins_with("job") and id!="jobs":
+		selected=id.right(1).to_int()
+		show_panel("offer")
+		return true
+	if id.begins_with("reply"):
+		if id.right(1).to_int()==interview()[4]:
+			run.join_company(selected)
+			if s.firm==selected:
+				visit("office",Vector2(768,663))
+				play("bonus")
+				notify_user(run.note)
+		else:
+			s.attempts+=1
+			reply=interview()[5]
+			show_panel("rejected")
+			play("bad")
+		return true
+	if id.begins_with("travel"):
+		var i=id.right(1).to_int()
+		var dests=["office","town","home","town"]
+		if s.money<10 or s.hour*60+int(s.minute)+15>1320: return true
+		if (i==0 and s.firm<0) or (i==2 and run.homeless()): return true
+		run.cash(-10)
+		s.minute+=15
+		if s.minute>=60:
+			s.minute-=60
+			s.hour+=1
+		run.log_item("快线车费 -10 元")
+		visit(dests[i],Vector2(768,665) if i!=1 else TOWN[3][3])
+		if s.hour>=22: required_panel()
+		elif i==1: show_panel("cafe")
+		return true
+	if id.begins_with("sell"):
+		var item=Career.UPGRADES[id.right(1).to_int()]
+		if item[0] in s.upgrades:
+			s.upgrades.erase(item[0])
+			run.cash(int(item[2]*0.6))
+			run.log_item("出售"+item[1]+" +%d 元"%int(item[2]*0.6))
+			play("bonus")
+			persist()
+			show_panel("bank")
+		return true
+	if id.begins_with("repay"):
+		ticket=id.substr(5)
+		show_panel("payment")
+		return true
+	if id.begins_with("match") and panel=="sprint":
+		if code_choices[id.right(1).to_int()]==ticket: code_score+=1
+		else:
+			code_miss+=1
+			play("bad")
+		if code_score>=6 or code_miss>=3: finish_ticket()
+		else: next_ticket()
+		return true
+	match id:
+		"goals","phone","bank","map","bag","ability","interview","sidejob","month","savings": show_panel(id)
+		"punch":
+			run.punch()
+			if s.firm<0:
+				required_panel()
+				notify_user(run.note)
+			else: show_panel("work")
+			persist()
+		"do_regular":
+			if run.reason("regular"): return true
+			work_elapsed=0.0
+			show_panel("working")
+		"fast":
+			if run.reason("quiz"): return true
+			code_score=0
+			code_miss=0
+			timer=20.0+mini(10,int(s.skill/3.0))
+			s.sprint=true
+			next_ticket()
+			show_panel("sprint")
+		"pay":
+			run.repay(int(ticket))
+			play("bonus")
+			persist()
+			show_panel("bank")
+		"put","take":
+			run.transfer(500 if id=="put" else -500)
+			persist()
+		"read":
+			if s.unread:
+				s.unread=false
+				persist()
+				required_panel()
+			else: show_panel("bank")
+		_: return false
+	return true
+
 func activate(id:String):
 	play()
-	if id.begins_with("go"):
+	if front_action(id) or handle_app(id): return
+	if id.begins_with("go") and id.length()==3:
 		show_panel("")
 		walk_to(id.right(1).to_int())
 		return
@@ -189,12 +389,6 @@ func activate(id:String):
 			show_panel("ledger")
 		"more": history_page=mini(history_page+1,int((s.journal.size()-1)/7.0))
 		"prev": history_page=maxi(0,history_page-1)
-		"join":
-			run.join_company(selected)
-			if s.firm==selected:
-				visit("office",Vector2(768,663))
-				play("bonus")
-				notify_user(run.note)
 		"promote":
 			var before=s.level
 			run.promote()
@@ -205,7 +399,7 @@ func activate(id:String):
 		"settle":
 			run.settle()
 			play("rest" if not s.result else "bad")
-			show_panel("ending" if s.result else "morning")
+			show_panel("ending" if s.result else ("month" if s.unread else "morning"))
 			persist()
 		"continue":
 			s.result=""
@@ -215,11 +409,6 @@ func activate(id:String):
 			prev_panel=panel
 			show_panel("restart")
 		"cancel": show_panel(prev_panel)
-		"new":
-			run=Career.new()
-			s=run.s
-			show_panel("")
-			persist()
 		"quit":
 			persist()
 			get_tree().quit()
@@ -253,10 +442,16 @@ func _input(event):
 		if not panel and pointer.y>=437: path_to(pointer)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var k=event.keycode
+		if field.has_focus():
+			if k==KEY_ESCAPE: field.release_focus()
+			return
 		if k==KEY_F11:
 			activate("full")
 		elif k==KEY_ESCAPE:
-			if panel=="": activate("settings")
+			if panel in ["title","working","sprint"]: return
+			elif panel=="month": activate("read")
+			elif panel in ["creator","story"]: activate("title")
+			elif panel=="": activate("settings")
 			elif panel=="restart": activate("cancel")
 			elif panel not in ["ending","event"]: activate("close")
 		elif panel=="":
@@ -265,7 +460,11 @@ func _input(event):
 				KEY_J: activate("mission")
 				KEY_P: activate("project")
 				KEY_C: activate("profile")
-				KEY_B: activate("ledger")
+				KEY_B: activate("bank")
+				KEY_M: activate("map")
+				KEY_T: activate("phone")
+				KEY_G: activate("goals")
+				KEY_0: activate("speed0" if s.speed else "speed1")
 				KEY_H: activate("help")
 				KEY_N: activate("sleep")
 				_:
@@ -278,6 +477,8 @@ func _input(event):
 				play()
 			elif k in [KEY_ENTER,KEY_SPACE,KEY_E]:
 				if focus>=0 and focus<hits.size(): activate(hits[focus][0])
+				elif panel=="title": activate("resume" if existing else "begin")
+				elif panel=="story": activate("page")
 				elif panel in ["morning","promoted","feedback"]: activate("next")
 				else: focus=1 if hits[0][0]=="close" and hits.size()>1 else 0
 			elif k>=KEY_1 and k<=KEY_5:
@@ -288,7 +489,23 @@ func _process(delta):
 	clock+=delta
 	toast_time=maxf(0,toast_time-delta)
 	fade=maxf(0,fade-delta)
-	if panel=="":
+	if started and run and s.points>last_points and last_points>=0:
+		reward_time=3.2
+		reward_amount=s.points-last_points
+	last_points=s.points if started else -1
+	reward_time=maxf(0,reward_time-delta)
+	if panel=="working":
+		work_elapsed+=delta
+		if work_elapsed>=1.4: resolve_action("regular")
+	elif panel=="sprint":
+		timer-=delta
+		if timer<=0: finish_ticket()
+	elif panel=="":
+		run.advance(delta)
+		if s.hour>=22:
+			required_panel()
+			persist()
+			return
 		tick(delta)
 		if walking:
 			dirty=true
@@ -305,6 +522,9 @@ func _process(delta):
 
 func _draw():
 	hits.clear()
+	if panel in ["title","story","creator"] or (panel=="restart" and prev_panel=="title"):
+		draw_front()
+		return
 	scenery()
 	hud()
 	toast_draw()

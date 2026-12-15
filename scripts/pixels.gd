@@ -57,7 +57,7 @@ func person(index:int, back:bool, step:int, blink:bool, level:int=0) -> Texture2
 	var key=[index,back,step,blink,level]
 	if cache.has(key): return cache[key]
 	var pal=PALETTE.duplicate()
-	if index==0:
+	if index in [0,4]:
 		if level>=1: pal.f="d84642"
 		if level>=2: pal.merge({"w":"7bb5df","d":"4869a8","m":"394377","f":"f9c651"},true)
 		if level>=3: pal.merge({"w":"465080","d":"303259","m":"292943","f":"ff7471"},true)
@@ -75,7 +75,7 @@ func person(index:int, back:bool, step:int, blink:bool, level:int=0) -> Texture2
 			rows[j]=rows[j].substr(0,7)+("ccppppppcc" if j==15 else "pppppppppp")+rows[j].substr(17)
 	rows.append_array(BODY)
 	var im=Image.create(26,37,false,Image.FORMAT_RGBA8)
-	if index==1:
+	if index in [1,4]:
 		# Long hair behind the shoulders.
 		im.fill_rect(Rect2i(3,9,19,14),Color(pal.k))
 		im.fill_rect(Rect2i(4,9,17,13),Color(pal.b))
@@ -109,7 +109,7 @@ func person(index:int, back:bool, step:int, blink:bool, level:int=0) -> Texture2
 			im.fill_rect(Rect2i(x,13,1,3),Color(pal.k))
 			im.fill_rect(Rect2i(x+5,13,1,3),Color(pal.k))
 		im.fill_rect(Rect2i(12,13,2,1),Color(pal.k))
-	if index==0 and level>=2 and not back:
+	if index in [0,4] and level>=2 and not back:
 		im.fill_rect(Rect2i(11,20,4,1),Color("fff5e7"))
 		im.fill_rect(Rect2i(10,21,2,2),Color("fff5e7"))
 		im.fill_rect(Rect2i(14,21,2,2),Color("fff5e7"))
@@ -119,6 +119,8 @@ func person(index:int, back:bool, step:int, blink:bool, level:int=0) -> Texture2
 	return tex
 
 const ICONS={
+"phone":["..kkkkkkkk..",".kwwwwwwwwk.",".kwkkkkkkwk.",".kwkllllkwk.",".kwkllbbkwk.",".kwklbbbkwk.",".kwkbbbbkwk.",".kwkbbbbkwk.",".kwkbbbbkwk.",".kwkbbbbkwk.",".kwkkkkkkwk.",".kwwwkkwwwk.",".kddddddddk.","..kkkkkkkk.."],
+
 "coin":[
 "....kkkkkk....","..kkllllllkk..",".klyyyyyyyylk.",".klyyoooyyydk.","klyyollloyyydk","klyyolyloyyydk","klyyolyloyyydk","klyyolyloyyydk","klyyollloyyydk",".klyyoooyyydk.",".klyyyyyyyddk.","..kkddddddkk..","....kkkkkk...."],
 "bolt":[".......kkk..","......klyk..",".....klyk...","....klyyk...","...klyyk....","..klyyykkkk.","..kyyyyyydk.","..kkkkyydk..","....klydk...","....kydk....","...kydk.....","...kdk......","...kk......."],

@@ -13,45 +13,49 @@ func start():
 	root.add_child(game)
 	game.pointer=Vector2.ZERO
 	await create_timer(0.2).timeout
+	await shot("title")
+	game.activate("begin")
+	await shot("story")
+	game.activate("skip")
+	game.activate("auto")
+	await shot("creator")
+	game.activate("depart")
+	await shot("welcome")
+	game.activate("close")
 	await shot("town")
-	game.enter_place(0)
+	game.activate("phone")
+	await shot("phone")
+	game.activate("jobs")
+	await shot("jobs")
+	game.activate("job0")
 	await shot("offer")
-	game.activate("join")
+	game.activate("interview")
+	game.activate("reply0")
 	game.toast_time=0
 	await shot("office")
 	game.enter_place(0)
+	await shot("clockin")
+	game.activate("punch")
 	await shot("work")
-	game.activate("do_quiz")
-	await shot("quiz")
-	game.activate("answer"+str(game.run.correct()))
+	game.activate("fast")
+	await shot("sprint")
+	for i in 6:
+		game.activate("match"+str(game.code_choices.find(game.ticket)))
 	await shot("feedback")
-	game.activate("next")
-	game.activate("profile")
-	await shot("profile")
-	game.activate("help")
-	await shot("help")
-	game.visit("home",Vector2(768,650))
-	await shot("home")
-	game.s.hour=19
-	game.visit("town",Vector2(768,620))
-	await shot("evening")
-	game.show_panel("sleep")
-	await shot("sleep")
+	if game.s.pending>=0: game.activate("choice1")
+	for p in ["profile","ability","goals","bank","sidejob","bag","savings","map","help","sleep"]:
+		game.show_panel(p)
+		await shot(p)
+	game.s.day=7
+	game.s.base_pay=3650
+	game.s.perf_pay=600
+	game.activate("settle")
+	await shot("month")
+	game.activate("read")
 	game.s.level=1
-	game.s.hour=10
-	game.show_panel("project")
-	await shot("project")
-	game.activate("standard")
-	game.activate("project")
-	await shot("active")
-	game.show_panel("settings")
-	await shot("settings")
-	game.s.pending=2
-	game.show_panel("event")
-	await shot("event")
-	game.s.pending=-1
-	game.s.result="win"
-	game.s.level=4
-	game.show_panel("ending")
-	await shot("win")
+	game.show_panel("promoted")
+	await shot("promoted")
+	game.show_panel("")
+	game.s.hour=19
+	await shot("evening")
 	quit()

@@ -1,5 +1,5 @@
 extends SceneTree
-# 检查 GDD 的 W01 至 W09 规则分支，不打开主场景或存档。
+# 第一个月的财务与存档边界。v0.1 日薪示例随原版标签保存。
 const Career=preload("res://scripts/career.gd")
 var failed=0
 func verify(condition,brief):
@@ -7,51 +7,101 @@ func verify(condition,brief):
 		printerr("FAIL: ",brief)
 		failed+=1
 func _initialize():
-	# 各列依次为编号、家具索引、周六顶班、周五晋升、周日余额。
-	for row in [["W01",-1,false,false,460],["W02",0,false,false,0],["W03",1,false,false,-60],["W04",1,true,false,60],["W05",1,false,true,120]]:
-		var r=Career.new(1)
-		r.join_company(1)
-		for d in range(1,8):
-			if d<=5:
-				for i in 2:
-					verify(r.reason("regular")=="",row[0])
-					r.perform("regular")
-					if r.s.pending>=0:
-						verify(r.event()[0]=="临时的舞台" and d==3,row[0])
-						r.respond(1)
-			if d==5:
-				verify([r.s.money,r.s.hour,r.s.energy,r.s.mood,r.s.skill,r.s.rep,r.s.xp]==[1605,12,68,100,11,80,160],"Friday")
-				if row[1]>=0:r.buy(row[1])
-				if row[3]:r.promote()
-			if d==6 and row[2]:r.perform("side")
-			r.settle()
-		verify(r.s.money==row[4],row[0])
-		verify((r.s.result=="broke")==(row[4]<0),row[0])
-		print(row[0]," balance=", r.s.money, " day=",r.s.day, " role=", r.title(), " result=", r.s.result)
-	var f=Career.new(8)
-	f.s.hour=15
-	f.join_company(2)
-	for i in 2:
-		f.perform("regular")
-		if f.s.pending>=0:f.respond(1)
-	verify(f.s.done==2 and f.s.hour==19 and f.reason("regular")!="" and f.due(),"W06")
-	var t=Career.new(1)
-	t.join_company(0)
-	t.perform("quiz",(t.correct()+1)%3)
-	for i in 2:
-		t.perform("regular")
-		if t.s.pending>=0:t.respond(1)
-	verify(t.s.wages==1 and t.s.done==2 and t.s.challenge,"W07")
-	t.s.day=5
-	t.s.level=1
-	t.take_project(true)
-	t.s.day=6
-	verify(t.s.deadline==9 and t.project_reason()!="","W09")
-	t.s.day=9
-	t.s.rep=49
-	t.s.paid=false
-	verify(t.loss_tonight()==49,"W08")
-	t.settle()
-	verify(t.s.result=="fired","W08")
-	print("Scenario checks W01-W09 failures: ",failed)
+	var r=Career.new(1)
+	for mode in 3:
+		r.configure(mode)
+		verify(r.s.money==r.plan()[1] and r.s.debt==r.plan()[2],"opening")
+		verify(-r.forecast()+r.s.money==r.expenses()+r.instalment()+r.interest(),"first bills")
+	r=Career.new(1)
+	r.advance(30)
+	verify(r.s.hour==9 and r.s.minute==0,"30 seconds")
+	r.s.speed=4
+	r.advance(15)
+	verify(r.s.hour==11,"4x")
+	r.s.speed=0
+	r.advance(60)
+	verify(r.s.hour==11,"pause")
+	r.s.speed=1
+	r.s.minute=1
+	r.s.hour=18
+	verify(not r.fits(2,20),"18:01 is late")
+	r.advance(600)
+	verify(r.time_label()=="22:00","clamp at 22")
+	for due in [0,200,-1800]:
+		r=Career.new(1)
+		r.s.day=7
+		r.s.base_pay=1600-due
+		verify(r.forecast()==-due,"forecast")
+		r.settle()
+		verify(r.s.money==maxi(0,-due) and r.overdue()==maxi(0,due),"boundary")
+		verify(r.s.debt==4000+maxi(0,due) and r.s.closed==1,"principal no duplication")
+		verify(r.s.day==8 and r.s.unread,"unread next month")
+		var snapshot=r.s.duplicate(true)
+		r.settle()
+		r.settle_month()
+		verify(snapshot==r.s,"month cannot double settle")
+		var reloaded=Career.new()
+		verify(reloaded.load_state(snapshot),"reload after month")
+		reloaded.settle()
+		verify(reloaded.s==r.s,"reload cannot double settle")
+		if due==200:
+			verify(r.penalty_interest()==10,"overdue interest")
+			r.s.unread=false
+			r.perform("side")
+			r.repay(200)
+			verify(r.s.money==60 and r.s.debt==4000 and not r.s.deadline_cash,"bridge a 200 gap")
+			verify(r.instalment()==1000,"late payment is not a prepayment")
+	r=Career.new(10)
+	r.repay(200)
+	verify(r.interest()==96 and r.instalment()==800 and r.s.money==650,"prepay")
+	r.cash(5000)
+	r.repay(99999)
+	verify(not r.s.debt and not r.instalment() and not r.interest() and r.s.money==850,"early payoff")
+	r.transfer(500)
+	verify(r.yield_due()==0,"no immediate interest")
+	r.s.day=7
+	r.cash(2000)
+	r.settle()
+	verify(r.yield_due()==5,"interest next month")
+	r.transfer(-500)
+	verify(not r.yield_due() and not r.s.deposit,"withdrawal")
+	r=Career.new(1)
+	r.s.day=7
+	r.settle()
+	verify(not r.s.result and r.overdue()==1600 and r.s.arrears==500,"rent crisis")
+	r.s.unread=false
+	for day in 3: r.settle()
+	verify(r.homeless(),"housing unavailable")
+	r.cash(500)
+	r.repay(500)
+	verify(not r.homeless() and r.overdue()==1100,"rent restored")
+	r=Career.new(1)
+	r.join_company(0)
+	r.punch()
+	r.perform("regular")
+	r.s.skill=14
+	r.buy(0)
+	r.s.rep=0
+	r.check_end()
+	verify(r.s.firm==-1 and r.accrued()==730 and r.s.upgrades.size()==1 and r.s.skill==14,"dismissal")
+	r.settle()
+	r.join_company(2)
+	r.punch()
+	r.perform("regular")
+	verify(r.accrued()==1690 and r.s.money==390,"re-employment and partial wage")
+	var state=r.s.duplicate(true)
+	state.version=1
+	state.pending=3
+	state.day=5
+	state.deadline=9
+	state.progress=4
+	state.zone="office"
+	state.level=1
+	state.erase("debt")
+	r=Career.new()
+	verify(r.load_state(state) and r.s.debt==0 and r.s.money==390 and r.s.company=="yuanwan","legacy balances")
+	verify(r.s.pending==3 and r.s.deadline==9 and r.s.progress==4,"legacy event and project")
+	state.version=3
+	verify(not r.load_state(state),"reject future version")
+	print("MONTH FAILURES ",failed)
 	quit(failed)
