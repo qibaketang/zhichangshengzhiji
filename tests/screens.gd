@@ -15,6 +15,7 @@ func start():
 	await create_timer(0.2).timeout
 	await shot("title")
 	game.activate("begin")
+	game.draft.s.seed=11
 	await shot("story")
 	game.activate("skip")
 	game.activate("auto")
@@ -37,10 +38,15 @@ func start():
 	await shot("clockin")
 	game.activate("punch")
 	await shot("work")
-	game.activate("fast")
-	await shot("sprint")
-	for i in 6:
-		game.activate("match"+str(game.code_choices.find(game.ticket)))
+	game.activate("link_intro")
+	await shot("intro")
+	game.activate("link_start")
+	game.activate("assist")
+	await shot("circuit")
+	for i in game.board.path:
+		for j in 3:
+			if game.panel!="circuit" or game.board.tiles[i]==game.board.solution[i]: break
+			game.activate("tile"+str(i))
 	await shot("feedback")
 	if game.s.pending>=0: game.activate("choice1")
 	for p in ["profile","ability","goals","bank","sidejob","bag","savings","map","help","sleep"]:
@@ -52,10 +58,41 @@ func start():
 	game.activate("settle")
 	await shot("month")
 	game.activate("read")
-	game.s.level=1
-	game.show_panel("promoted")
+	game.s.level=3
+	game.s.xp=214
+	game.s.rep=89
+	game.s.skill=38
+	game.s.skills={"coding":57,"architecture":29,"team":14}
+	game.reward_time=0
+	game.s.rank=4
+	game.s.zone="office"
+	game.s.pos=Vector2(706,628)
+	game.s.headhunt={"company":"yuanwan","until":12}
+	game.s.clocked=true
+	for panel in ["","profile","roadmap","skills","meeting","jobs"]:
+		game.show_panel(panel)
+		await shot(panel if panel else "studio")
+	game.activate("job2")
+	game.activate("contract")
+	await shot("contract")
+	game.show_panel("meeting")
+	game.activate("promote")
+	await shot("branch")
+	game.activate("lead")
 	await shot("promoted")
+	game.show_panel("")
+	game.show_panel("switch_info")
+	await shot("switch")
 	game.show_panel("")
 	game.s.hour=19
 	await shot("evening")
+	game.preview_branch()
+	game.activate("expert")
+	game.activate("close")
+	game.reward_time=0
+	await shot("preview")
+	game.s.level=7
+	game.run.record_ending()
+	game.show_panel("ending")
+	await shot("legend")
 	quit()

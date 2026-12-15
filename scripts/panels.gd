@@ -1,4 +1,4 @@
-extends "res://scripts/services.gd"
+extends "res://scripts/tech_ui.gd"
 
 func panels():
 	match panel:
@@ -14,25 +14,8 @@ func panels():
 			txt("街上时间会流逝，打开手机或阅读对话时会暂停。",x,top+266,23,BLUE)
 			duo("sidejob","先赚一笔","jobs","查看招聘",top+314)
 			button("close","我想先逛逛",626,top+384,284,49)
-		"jobs":
-			dialog("晴湾招聘   /   在线面试","case",534,760)
-			for i in 3:
-				var f=Career.FIRMS[i]
-				row("job"+str(i),f[0]+"    "+f[1],"月薪 %d 元起    每日交付 %d 份    %s"%[f[2],f[3],["成长较快","注重心情","高薪高压"][i]],top+i*93,["chart","star","coin"][i])
-			txt("工作日共 5 天，按实际工作天数计薪。首日达标转正。",768,top+303,22,BLUE,1)
-			primary("sidejob","兼职大厅 · 当天到账",top+347,"coin")
-		"offer":
-			var f=Career.FIRMS[selected]
-			dialog(f[0]+" · 招聘面谈",["chart","star","coin"][selected],492,752)
-			txt(f[1]+"实习生",dialog_x+34,top+18,30)
-			txt("¥ %d / 月"%f[2],dialog_x+dialog_w-36,top+18,30,GREEN,2)
-			rule(top+55)
-			txt("周一至周五    08:00 - 20:00    每日交付 %d 份"%f[3],dialog_x+34,top+91)
-			txt(f[4],dialog_x+34,top+141,24,BLUE,0,671)
-			paragraph("每天开始工作计 1/5 底薪，交付达标另加 120 元奖金。漏交扣 25 口碑，口碑归零将被辞退。",dialog_x+34,top+203,675,22)
-			if s.firm>=0: primary("close","已签约"+run.firm()[0],top+299)
-			elif s.hour>=16: primary("close","16:00 停止面试，明天再来",top+299)
-			else: duo("jobs","比较三家公司","interview","投递并面试",top+299)
+		"jobs": hiring_panel()
+		"offer": job_offer()
 		"interview":
 			dialog("面试   /   "+Career.FIRMS[selected][0],"case",478,752)
 			var item=interview()
@@ -50,12 +33,12 @@ func panels():
 			hits.clear()
 			box(416,598,704,155,NAVY,true)
 			icon("case",473,650,3)
-			txt(run.firm()[6]+"中   ·   完成后推进 2 小时",521,648,25,LIGHT)
+			txt(Tracks.JOBS[s.job][1]+"中   ·   完成后推进 2 小时",521,648,25,LIGHT)
 			meter(454,692,627,23,work_elapsed,1.4,CYAN)
 		"sprint": sprint_panel()
 		"quiz":
 			var q=run.task()
-			dialog(q[0]+" · "+run.firm()[5],"note",534,772)
+			dialog(q[0]+" · "+Tracks.JOBS[s.job][2],"note",534,772)
 			paragraph(q[1],dialog_x+34,top+12,704)
 			for i in 3: button("answer"+str(i),["A","B","C"][i]+"    "+run.answer(i),dialog_x+28,top+106+80*i,716,65)
 			txt("提交消耗 2 小时、%d 体力。答错不计交付，口碑 -5。"%(-run.action("quiz")[3]),768,top+376,22,RED,1)
@@ -68,14 +51,10 @@ func panels():
 		"meeting":
 			dialog("会议桌 · 团队与晋升","chart",528,718)
 			action_row("team",top+1,"note")
-			var why="需要达成人物页的全部条件"
-			if s.level==4: why="已达最高职位"
-			elif s.reviewed: why="本日已晋升"
-			elif run.weekend() or not run.fits(1,20): why="工作日 20:00 前开放"
-			elif run.qualifies(): why=""
-			row("promote","申请晋升"+(" · "+Career.ROLES[s.level+1] if s.level<4 else ""),"1 小时   月薪 +600 元   晋升奖金 %d 元"%((s.level+1)*180) if not why else why,top+97,"star",LIGHT,why!="")
-			row("project",run.project_brief(),"三天内完成额外目标，赚取奖金与绩效" if s.level else "晋升专员后可承接项目",top+193,"case",LIGHT,s.level==0)
-			primary("profile","查看升职条件",top+330,"case")
+			var why=run.review_block()
+			row("promote","申请晋升 · "+run.next_role(),"1 小时    月薪 +%d 元    晋升奖金 %d 元"%[run.raise_amount(),(s.level+1)*180] if not why else why,top+97,"star",GOLD,why!="")
+			row("project",run.project_brief(),"三天内完成额外目标，赚取奖金与绩效" if s.level else "首次晋升后可承接项目",top+193,"case",LIGHT,s.level==0)
+			duo("profile","查看晋升条件","roadmap","技术路线与转线",top+330)
 		"project":
 			project_dialog()
 		"cafe","lounge","desk","sofa":
@@ -136,23 +115,8 @@ func panels():
 
 func auxiliary():
 	match panel:
-		"profile":
-			dialog(s.player+" · "+run.title(),"case",576,732)
-			var x=dialog_x+38
-			txt(run.firm()[0]+"  /  月薪 %d 元"%run.salary() if s.firm>=0 else "尚未入职",x,top+13,24)
-			txt("Lv.%d   可用 %d 点"%[s.rank,s.points],dialog_x+dialog_w-38,top+13,24,BLUE,2)
-			rule(top+51)
-			var g=Career.GOALS[mini(3,s.level)]
-			var next="下一职级   "+Career.ROLES[s.level+1] if s.level<4 else "已成为合伙人"
-			txt(next,x,top+90,26,GREEN)
-			for i in 3:
-				var v=[s.xp,s.skill,s.rep][i]
-				var y=top+150+50*i
-				txt(["绩效","专业","口碑"][i],x,y)
-				meter(x+82,y-11,387,22,v,g[i], [GOLD,CYAN,Color("69dd92")][i])
-				txt("%d / %d"%[v,g[i]],x+649,y,24,GREEN if v>=g[i] else INK,2)
-			txt("试用期 · 首次交付达标后转正" if s.trial else "满足三项后到会议桌晋升，晋升后仅绩效重新累计。",768,top+320,22,BLUE,1)
-			duo("ability","人物加点","mission","查看招聘" if s.firm<0 else ("前往公司" if s.zone!="office" else "前往会议桌"),top+381)
+		"profile": profile_panel()
+		"skills","roadmap","branch","contract","resign_info","switch_info","link_intro","circuit": career_dialog()
 		"ledger":
 			dialog("收支与经历","book",617,766)
 			txt("现金 ¥ "+money(s.money),dialog_x+33,top+11)
@@ -173,7 +137,7 @@ func auxiliary():
 				["作息","体力不足时去茶水间。心情低于 15 需要先放松。"],
 				["生活","手机接单可即时赚钱。7 日先发工资再扣房租和本息。"],
 				["风险","漏交扣 25 口碑，归零可再就业。逾期后有 9 天补缴。"],
-				["目标","从实习生晋升为合伙人。获胜后可继续经营。"]]
+				["目标","按 R 看技术路线，K 学技能，人物页查看晋升要求。"]]
 			for i in help.size():
 				txt(help[i][0],dialog_x+35,top+15+i*52,24,GREEN)
 				txt(help[i][1],dialog_x+127,top+15+i*52,22,INK,0,655)
@@ -182,10 +146,15 @@ func auxiliary():
 			dialog("都市职场逆袭记","gear",556,680)
 			duo("music","音乐  "+("开" if music else "关"),"sound","音效  "+("开" if sound else "关"),top)
 			duo("full","切换全屏  F11","help","游戏指南",top+76)
-			duo("save","立即存档","restart","重新开始",top+152)
-			duo("quit","保存并退出","close","继续游戏",top+228)
-			txt("行动后自动保存，下次启动继续本局。" if saved_ok else "自动保存失败，请检查磁盘空间。",768,top+338,22,BLUE if saved_ok else RED,1)
-			txt("晴湾市    v0.2.0    /    Godot 4.7",768,top+394,20,MUTE,1)
+			if preview:
+				duo("preview_end","回到标题","preview","重试晋升",top+152)
+				duo("quit","退出游戏","close","继续体验",top+228)
+				txt("体验进度不写入存档。",768,top+338,22,BLUE,1)
+			else:
+				duo("save","立即存档","restart","重新开始",top+152)
+				duo("quit","保存并退出","close","继续游戏",top+228)
+				txt("行动后自动保存，下次启动继续本局。" if saved_ok else "自动保存失败，请检查磁盘空间。",768,top+338,22,BLUE if saved_ok else RED,1)
+			txt("晴湾市    v0.3.0    /    Godot 4.7",768,top+394,20,MUTE,1)
 		"restart":
 			dialog("重新开始","flag",300,620,false)
 			txt("新角色出发时会覆盖本局存档。确定重新开始？",768,top+32,24,INK,1)
@@ -193,24 +162,35 @@ func auxiliary():
 		"ending":
 			var win=s.result=="win"
 			var title={"win":"逆袭成功 · 新晋合伙人","broke":"破产 · 暂别晴湾","fired":"辞退 · 职场失意"}[s.result]
+			if win and s.last_ending=="legend": title="逆袭成功 · 行业传奇"
 			dialog(title,"star" if win else "flag",447,726,false)
 			var line={"win":"你从实习生一路成长，终于有资格决定公司的未来。","broke":"宽限期已过，仍有欠款未补齐。下次可以多接兼职，或取回储蓄应急。","fired":"口碑已经归零。下次优先完成当日交付，也可以和同事复盘挽回口碑。"}[s.result]
+			if win and s.last_ending=="legend": line="从第一张工单到整座城市的数字服务，你设计的系统已成为晴湾的行业标杆。"
 			paragraph(line,dialog_x+35,top+16,655)
 			rule(top+103)
 			txt("第 %d 天    %s    达标 %d 天"%[s.day,run.title(),s.wages],768,top+151,24,INK,1)
 			txt("现金 ¥ %s     专业 %d     口碑 %d"%[money(s.money),s.skill,s.rep],768,top+201,24,BLUE,1)
-			duo("restart","重新开始","continue" if win else "quit","继续经营" if win else "退出游戏",top+256)
+			duo("preview_end" if preview else "restart","回到标题" if preview else "重新开始","continue" if win else "quit","继续经营" if win else "退出游戏",top+256)
 		"promoted":
-			dialog("晋升成功   /   "+run.firm()[0],"star",526,711,false)
-			box(dialog_x+36,top,639,210,NAVY,true)
+			dialog(("转线成功" if switched else "晋升成功")+"   /   "+run.firm()[0],"star",594,775,false)
+			box(dialog_x+36,top,703,210,NAVY,true)
 			slab(dialog_x+60,top+24,147,162,Color("77cada"))
 			draw_texture_rect(px.person(hero_id(),false,0,false,s.level),Rect2(dialog_x+78,top+32,106,151),false)
 			txt(s.player,dialog_x+243,top+51,28,LIGHT,0,225)
-			txt(run.title(),dialog_x+243,top+112,42,GOLD)
-			txt("月薪 ¥ "+money(run.salary())+"     +600 元",dialog_x+243,top+165,24,LIGHT)
-			for i in s.level: icon("star",dialog_x+620-i*43,top+52+round(4*sin(clock*3+i)),3)
-			txt("晋升奖金 %d 元已到账。"%(s.level*180)+("现在可以承接项目了！" if s.level==1 else "继续向合伙人前进！"),768,top+271,24,GREEN,1)
-			primary("close","收下新工牌",top+333,"case")
+			txt(run.title(),dialog_x+243,top+112,36,GOLD,0,443)
+			txt("月薪 ¥ "+money(run.salary())+("   +%d 元"%(run.salary()-previous_pay) if not switched else ""),dialog_x+243,top+165,24,LIGHT)
+			for i in s.level: icon("star",dialog_x+692-i*29,top+52+round(4*sin(clock*3+i)),2)
+			var tip="晋升奖金 %d 元已到账   ·   达标日奖金 %d 元"%[s.level*180,run.bonus_today()]
+			if switched: tip="转线成功，月薪与绩效保留。"
+			txt(tip,768,top+259,24,GREEN,1)
+			var benefit="现在可以承接项目了！" if s.level==1 else "你在公司的影响力提高了。"
+			if run.team_size(): benefit="团队扩充至 %d 人，每天自动协助交付。"%run.team_size()
+			elif run.expert(): benefit="攻坚额外交付 1 份，接单溢价 %d 元。"%(run.expert()*180)
+			elif run.studio(): benefit="晋升高级工程师，搬进海景研发中心！"
+			elif run.dev() and s.level==2: benefit="解锁进阶技术评审，项目奖金提高。"
+			txt(benefit,768,top+319,23,BLUE,1)
+			if run.offer_active(): duo("close","收下新工牌","jobs","查看猎头邀请",top+392)
+			else: primary("close","收下新工牌",top+392,"case")
 		_: services()
 
 func project_dialog():
@@ -229,6 +209,6 @@ func project_dialog():
 		txt("验收奖金 %d 元    逾期损失 %d 口碑"%[s.bonus,s.penalty],768,top+244,24,BLUE,1)
 		row("support","请外援协作",why if why else "每个工作日一次    花费 160 元    项目进度 +2",top+288,"coin",LIGHT,why!="")
 	else:
-		row("standard","标准委托    目标 9 点",why if why else "奖金 320 元    绩效 +28    口碑 +6    逾期扣 12 口碑",top+161,"note",LIGHT,why!="")
-		row("stretch","重点委托    目标 13 点",why if why else "奖金 750 元    绩效 +60    口碑 +6    逾期扣 24 口碑",top+257,"star",LIGHT,why!="")
+		row("standard","标准委托    目标 9 点",why if why else "奖金 %d 元    绩效 +28    口碑 +6    逾期扣 12 口碑"%(320+run.project_extra()),top+161,"note",LIGHT,why!="")
+		row("stretch","重点委托    目标 13 点",why if why else "奖金 %d 元    绩效 +60    口碑 +6    逾期扣 24 口碑"%(750+run.project_extra()),top+257,"star",LIGHT,why!="")
 		txt("承接后可花费现金请外援，不影响每日交付指标。",768,top+369,20,BLUE,1)

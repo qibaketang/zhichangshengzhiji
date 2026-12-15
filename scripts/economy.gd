@@ -5,11 +5,8 @@ const PLANS = [
 	["普通",850,5000,1000,350,1000],
 	["困难",450,9000,1150,420,1350],
 	["极限",150,15000,1300,490,1650]]
-const COMPANY_IDS = ["yunfan","xinghuo","yuanwan"]
-const JOB_IDS = ["dev","design","finance"]
 const ABILITIES = ["智力","情商","魅力","毅力","自律"]
 const PERKS = ["工作绩效 +2","复盘口碑 +2","兼职报酬 +30","工作少耗 2 体力","睡眠恢复 +5 体力"]
-const STEP = 600
 const GRACE = 9
 var s:Dictionary
 var note := ""
@@ -46,8 +43,8 @@ func advance(real_seconds:float):
 func fits(hours:int,until:int=22) -> bool:
 	return s.hour*60+int(s.minute)+hours*60<=until*60
 
-func salary() -> int: return FIRMS[s.firm][2]+s.level*STEP if s.firm>=0 else 0
-func bonus_today() -> int: return 120+s.level*40
+func salary() -> int: return FIRMS[s.firm][2]+Professions.bump(s.level,s.job)+s.premium if s.firm>=0 else 0
+func bonus_today() -> int: return Professions.BONUS[s.level] if s.job=="dev" else 120+s.level*40
 func accrued() -> int: return s.base_pay+s.perf_pay
 func overdue() -> int: return s.arrears+s.unpaid_interest+s.late_principal
 func outstanding() -> int: return s.debt+s.unpaid_interest+s.arrears

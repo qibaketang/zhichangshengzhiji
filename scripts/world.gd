@@ -1,5 +1,6 @@
 extends "res://scripts/ui.gd"
 
+const STUDIO=preload("res://assets/studio.png")
 const BACKGROUNDS = {"town":preload("res://assets/town.png"),"office":preload("res://assets/office.png"),"home":preload("res://assets/home.png")}
 # Name, icon, sign center, landing spot and clickable scenery.
 const TOWN=[
@@ -90,8 +91,22 @@ func actor(pos:Vector2,idx:int,walk:bool,left:bool,back:bool,zoom:float,t:float)
 	draw_texture_rect(sprite,Rect2(-w*0.5,-h+zoom*2-lift,w,h),false)
 	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 
+func coworker_x(base:float,occupied:Array) -> float:
+	var x=base
+	for offset in [0,96,-96,192,-192,288,-288,384,-384]:
+		x=base+offset
+		if x<100 or x>1436: continue
+		var clear=true
+		for other in occupied:
+			if abs(x-other)<90:
+				clear=false
+				break
+		if clear: break
+	occupied.append(x)
+	return x
+
 func scenery():
-	draw_texture_rect(BACKGROUNDS[s.zone],Rect2(0,0,1536,864),false)
+	draw_texture_rect(STUDIO if s.zone=="office" and run.studio() else BACKGROUNDS[s.zone],Rect2(0,0,1536,864),false)
 	if s.zone=="town":
 		for i in 31:
 			var x=fmod(i*631.5,1536)
@@ -137,12 +152,20 @@ func scenery():
 		if s.zone=="home" and s.hour<16: fill(0,0,1536,864,Color("fff7d11a"))
 		if s.zone=="office" and not run.weekend() and s.hour<20:
 			var wave=sin(clock*0.54)
-			var bx=(1118 if s.hour in [12,13] else 707)+wave*185
+			var occupied=[s.pos.x] if s.pos.y<638 else []
+			var bx=coworker_x((1092 if s.hour in [12,13] else 705)+wave*134,occupied)
 			actor(Vector2(bx,517),2,abs(wave)<0.93,cos(clock*0.54)<0,false,3.0,clock)
-			if s.hour<18: actor(Vector2(1317 if s.hour<14 else 954,534),3,false,true,s.hour>=14,3.15,clock*0.85)
+			if s.hour<18: actor(Vector2(coworker_x(1317 if s.hour<14 else 988,occupied),534),3,false,true,s.hour>=14,3.15,clock*0.85)
+			if run.team_size()>0 and s.hour<18:
+				for j in mini(3,int(run.team_size()/2.0)):
+					var dx=coworker_x(414+j*256+sin(clock+j)*34,occupied)
+					actor(Vector2(dx,549),1+j,true,false,true,2.45,clock+j)
 			if panel=="" and s.level>0 and fmod(clock,13.0)<4.0:
-				slab(bx-110,371,220,40,INK)
-				txt("辛苦了，"+run.title()+"！",bx,391,20,LIGHT,1)
+				var greeting="辛苦了，"+run.title()+"！"
+				if run.team_size(): greeting=run.title()+"，任务已分配！"
+				elif run.expert(): greeting="能请您指导架构吗？"
+				slab(bx-144,403,288,40,INK)
+				txt(greeting,bx,423,20,LIGHT,1,266)
 		if panel=="working":
 			actor(Vector2(251,545),0,false,false,true,4.15,clock)
 			for i in 3: icon("star",217+i*34,391-abs(sin(clock*6+i))*30,1.8)

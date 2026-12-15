@@ -1,10 +1,11 @@
 extends "res://scripts/front.gd"
 
-var save_path = "user://first_month.save"
+var save_path = "user://career_paths.save"
 var testing=false
 var bgm=AudioStreamPlayer.new()
 var fx=AudioStreamPlayer.new()
 var tunes={}
+var stored_run
 var from_backup=false
 var dirty=false
 var save_timer=0.0
@@ -61,7 +62,7 @@ func restore():
 		locked=true
 		var data=read_file(path)
 		if not data: continue
-		if not data.state.get("version",0) is int or data.state.get("version",0)>2: return
+		if not data.state.get("version",0) is int or data.state.get("version",0)>3: return
 		if not run.load_state(data.state): continue
 		locked=false
 		from_backup=path!=save_path
@@ -72,12 +73,14 @@ func restore():
 		if data.get("full",false): get_window().mode=Window.MODE_FULLSCREEN
 		return
 	if not locked:
-		var old=read_file("user://harbor.save")
-		if old and old.state.get("version")==1 and Career.new().load_state(old.state):
-			legacy=old.state
+		for path in ["user://first_month.save","user://first_month.save.bak","user://harbor.save","user://harbor.save.bak"]:
+			var old=read_file(path)
+			if old and old.state.get("version") in [1,2] and Career.new().load_state(old.state):
+				legacy=old.state
+				break
 
 func persist():
-	if testing or not started or locked: return
+	if testing or preview or not started or locked: return
 	var tmp=save_path+".tmp"
 	var f=FileAccess.open(tmp,FileAccess.WRITE)
 	saved_ok=false
@@ -124,6 +127,8 @@ func enter_place(i):
 		"town":
 			if i<3:
 				selected=i
+				chosen_job="dev" if run.dev() else Career.JOB_IDS[i]
+				dev_jobs=chosen_job=="dev"
 				if s.firm==i: visit("office",Vector2(768,665))
 				else: show_panel("offer")
 			elif i==3: show_panel("cafe")
@@ -144,7 +149,7 @@ func select_goal():
 	if s.firm<0: show_panel("jobs")
 	elif run.weekend() and not panel: show_panel("sidejob")
 	elif s.zone=="office":
-		var meeting=panel=="profile" or (run.qualifies() and not s.reviewed and s.clocked)
+		var meeting=panel in ["profile","roadmap"] or (run.qualifies() and not s.reviewed and s.clocked)
 		show_panel("")
 		walk_to(1 if meeting else 0)
 	else:
@@ -156,6 +161,7 @@ func resolve_action(id,choice=-1):
 	if run.reason(id)!="": return
 	if id=="quiz" and choice<0:
 		s.sprint=false
+		s.patch=false
 		show_panel("quiz")
 		return
 	run.perform(id,choice)
@@ -180,6 +186,25 @@ func allocate(state:Dictionary,i:int,amount:int):
 	state.points-=amount
 	state.abilities[i]+=amount
 
+func preview_branch():
+	if not preview: stored_run=run
+	preview=true
+	started=true
+	run=Career.new(45)
+	run.join_company(0,"dev")
+	s=run.s
+	s.merge({"level":3,"skill":38,"xp":214,"rep":89,"day":8,"closed":1,"money":2650,
+		"debt":4000,"opening":2650,"rank":4,"abilities":[2,2,1,2,1],"points":3,
+		"zone":"office","pos":Vector2(678,642),"clocked":true,"trial":false,
+		"badges":["trial","first_pay","promotion1","promotion2","promotion3"],
+		"skills":{"coding":57,"architecture":29,"team":24},"wages":5,
+		"headhunt":{"company":"yuanwan","until":12},"headhunted":[1,3]},true)
+	s.journal.clear()
+	run.log_item("高级工程师 · 晋升体验，不写入存档")
+	last_points=s.points
+	reward_time=0
+	show_panel("branch")
+
 func front_action(id:String) -> bool:
 	if id.begins_with("plus") or id.begins_with("minus"):
 		var state=draft.s if panel=="creator" else s
@@ -190,6 +215,15 @@ func front_action(id:String) -> bool:
 		draft.configure(id.right(1).to_int())
 		return true
 	match id:
+		"preview": preview_branch()
+		"preview_end":
+			if not preview: return true
+			run=stored_run
+			s=run.s
+			preview=false
+			started=false
+			reward_time=0
+			show_panel("title")
 		"begin":
 			if locked: return true
 			if existing: activate("restart")
@@ -241,6 +275,68 @@ func finish_ticket():
 	s.challenge_score=code_score
 	resolve_action("quiz",0)
 
+func sign_offer():
+	if run.join_company(selected,chosen_job):
+		visit("office",Vector2(768,663))
+		play("bonus")
+		notify_user(run.note)
+	else: show_panel("jobs")
+
+func career_action(id:String) -> bool:
+	if id.begins_with("train"):
+		if run.train(id.right(1).to_int()):
+			play("bonus")
+			persist()
+			required_panel()
+			notify_user(run.note)
+		return true
+	if panel=="circuit" and (id.begins_with("tile") or id=="assist"):
+		var completed=board.assist() if id=="assist" else board.turn(id.substr(4).to_int())
+		if completed:
+			s.challenge_score=1
+			resolve_action("quiz",0)
+		return true
+	match id:
+		"skills","branch","roadmap","resign_info","switch_info","contract": show_panel(id)
+		"dev_jobs","other_jobs","jobs":
+			dev_jobs=id!="other_jobs"
+			show_panel("jobs")
+		"promote","lead","expert","switch_now":
+			if id=="promote" and run.dev() and s.level==3:
+				if not run.review_block(): show_panel("branch")
+				return true
+			previous_pay=run.salary()
+			var before=s.level
+			switched=id=="switch_now"
+			if switched:
+				if not run.switch_track(): return true
+			else:
+				run.promote(id if id!="promote" else "")
+				if s.level==before: return true
+			play("bonus")
+			show_panel("ending" if s.result else "promoted")
+			persist()
+		"sign": sign_offer()
+		"resign":
+			if run.resign():
+				required_panel()
+				persist()
+				notify_user(run.note)
+		"link_intro":
+			if run.dev() and not run.reason("quiz"):
+				board_limit=20+run.skill_rank("architecture")*2
+				show_panel("link_intro")
+		"link_start":
+			if run.dev() and not run.reason("quiz"):
+				s.sprint=false
+				s.patch=true
+				s.challenge_score=0
+				timer=board_limit
+				board.start(s.seed+s.day*117+s.quiz*31,s.level,run.skill_rank("coding"))
+				show_panel("circuit")
+		_: return false
+	return true
+
 func handle_app(id:String) -> bool:
 	if id.begins_with("speed"):
 		s.speed=id.right(1).to_int()
@@ -248,15 +344,13 @@ func handle_app(id:String) -> bool:
 		return true
 	if id.begins_with("job") and id!="jobs":
 		selected=id.right(1).to_int()
+		chosen_job="dev" if dev_jobs else Career.JOB_IDS[selected]
 		show_panel("offer")
 		return true
 	if id.begins_with("reply"):
 		if id.right(1).to_int()==interview()[4]:
-			run.join_company(selected)
-			if s.firm==selected:
-				visit("office",Vector2(768,663))
-				play("bonus")
-				notify_user(run.note)
+			if s.firm>=0: show_panel("contract")
+			else: sign_offer()
 		else:
 			s.attempts+=1
 			reply=interview()[5]
@@ -319,6 +413,7 @@ func handle_app(id:String) -> bool:
 			code_miss=0
 			timer=20.0+mini(10,int(s.skill/3.0))
 			s.sprint=true
+			s.patch=false
 			next_ticket()
 			show_panel("sprint")
 		"pay":
@@ -340,7 +435,7 @@ func handle_app(id:String) -> bool:
 
 func activate(id:String):
 	play()
-	if front_action(id) or handle_app(id): return
+	if front_action(id) or career_action(id) or handle_app(id): return
 	if id.begins_with("go") and id.length()==3:
 		show_panel("")
 		walk_to(id.right(1).to_int())
@@ -383,19 +478,12 @@ func activate(id:String):
 			play("bonus")
 			notify_user(run.note)
 			persist()
-		"profile","jobs","settings","sleep","help","shop": show_panel(id)
+		"profile","settings","sleep","help","shop": show_panel(id)
 		"ledger":
 			history_page=0
 			show_panel("ledger")
 		"more": history_page=mini(history_page+1,int((s.journal.size()-1)/7.0))
 		"prev": history_page=maxi(0,history_page-1)
-		"promote":
-			var before=s.level
-			run.promote()
-			if s.level!=before:
-				play("bonus")
-				show_panel("ending" if s.won else "promoted")
-				persist()
 		"settle":
 			run.settle()
 			play("rest" if not s.result else "bad")
@@ -448,7 +536,7 @@ func _input(event):
 		if k==KEY_F11:
 			activate("full")
 		elif k==KEY_ESCAPE:
-			if panel in ["title","working","sprint"]: return
+			if panel in ["title","working","sprint","circuit"]: return
 			elif panel=="month": activate("read")
 			elif panel in ["creator","story"]: activate("title")
 			elif panel=="": activate("settings")
@@ -460,6 +548,8 @@ func _input(event):
 				KEY_J: activate("mission")
 				KEY_P: activate("project")
 				KEY_C: activate("profile")
+				KEY_K: activate("skills")
+				KEY_R: activate("roadmap")
 				KEY_B: activate("bank")
 				KEY_M: activate("map")
 				KEY_T: activate("phone")
@@ -497,6 +587,9 @@ func _process(delta):
 	if panel=="working":
 		work_elapsed+=delta
 		if work_elapsed>=1.4: resolve_action("regular")
+	elif panel=="circuit":
+		timer-=delta
+		if timer<=0: resolve_action("quiz",0)
 	elif panel=="sprint":
 		timer-=delta
 		if timer<=0: finish_ticket()

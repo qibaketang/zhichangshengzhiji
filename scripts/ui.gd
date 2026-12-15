@@ -33,6 +33,7 @@ var prev_panel=""
 var dialog_x=0
 var dialog_w=0
 var top=0
+var preview=false
 var history_page=0
 var last_points=-1
 var reward_time=0.0
@@ -149,7 +150,7 @@ func hud():
 	var hero=px.person(hero_id(),false,0,fmod(clock,5.0)>4.84,s.level)
 	draw_texture_rect_region(hero,Rect2(38,38,78,78),Rect2(0,0,26,26))
 	txt(s.player,134,51,24,INK,0,107)
-	txt("Lv.%d "%s.rank+run.title(),134,91,19,BLUE,0,112)
+	txt(run.title(),134,91,20,BLUE,0,116)
 	for i in 2:
 		var v=s.energy if i==0 else s.mood
 		var y=56+i*40
@@ -177,6 +178,14 @@ func hud():
 	box(1444,22,70,68,GOLD if hover else PAPER)
 	icon("gear",1479,55,3)
 	if not on: return
+	if preview:
+		slab(26,145,245,39,NAVY,3)
+		txt("晋升体验   /   不存档",148,164,21,GOLD,1)
+	if run.offer_active():
+		var active=hit("jobs",1132,677,377,55)
+		box(1132,677,377,55,GOLD if active else NAVY,true)
+		icon("case",1161,704,2)
+		txt("猎头直邀  ·  第 %d 天截止"%s.headhunt.until,1346,704,22,INK if active else GOLD,1,301)
 	if s.level:
 		var track=hit("project",22,673,379,54)
 		box(22,673,379,54,GOLD if track else PAPER,track)
@@ -188,8 +197,10 @@ func hud():
 	if s.firm>=0:
 		task_name=run.firm()[0]+" · "+run.title()
 		if run.weekend(): hint="周末休息 · 进修或做兼职"
+		elif s.handover: hint="交接完毕 · 下个工作日到岗"
 		elif not s.clocked: hint="去工位打卡   ·   11:00 前" if s.hour<11 else ("迟到 · 仍可前往打卡" if run.fits(2,20) else "今日下班 · 休息或接单")
-		elif run.qualifies() and not s.reviewed: hint="已达标，去会议桌申请晋升"
+		elif not run.review_block(): hint="已达标，去会议桌申请晋升"
+		elif run.contest(): hint="交付赛 %d / %d   奖金 400 元"%[s.done,run.target()+1]
 		elif s.paid: hint="今日达标 · 应发 %d 元"%run.accrued()
 		else: hint="今日交付  %d / %d    20:00 前"%[s.done,run.target()]
 	if run.overdue():

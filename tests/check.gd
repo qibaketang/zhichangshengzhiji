@@ -19,10 +19,10 @@ func act(r,id):
 		r.respond(0 if event[2][1]>=0 and r.s.energy>=20 else 1)
 	check(r.s.money>=0 and r.s.energy>=0 and r.s.energy<=100 and r.s.mood>=0 and r.s.mood<=100,"stat bounds")
 	check(r.s.hour<=22,"day bounds")
-func campaign(i,seed_value):
+func campaign(i,seed_value,path=""):
 	var r=Career.new(seed_value)
-	r.join_company(i)
-	for d in range(55):
+	r.join_company(i,"dev" if path else "")
+	for d in range(84):
 		var s=r.s
 		if not r.weekend():
 			r.punch()
@@ -36,7 +36,7 @@ func campaign(i,seed_value):
 			act(r,"regular")
 			if s.energy>=30: act(r,"regular")
 			if r.qualifies() and s.hour<20:
-				r.promote()
+				r.promote(path if path else "lead")
 				if s.won: break
 		else:
 			check(r.reason("regular")!="" and not r.due(),"weekend")
@@ -46,12 +46,15 @@ func campaign(i,seed_value):
 		r.settle()
 		s.unread=false
 		if s.result!="":break
-	check(r.s.result=="win" and r.s.level==4,"campaign %s, %s, %s"%[i,r.s.day,r.s.result])
-	if seed_value==7: print("campaign ",r.firm()[0]," day ",r.s.day," funds ",r.s.money," earned days ",r.s.wages)
+	check(r.s.result=="win" and r.s.level==r.final_level(),"campaign %s, %s, %s"%[i,r.s.day,r.s.result])
+	if seed_value==7: print("campaign ",r.firm()[0]," ",r.title()," day ",r.s.day," funds ",r.s.money," earned days ",r.s.wages)
 
 func start():
 	for i in 3:
-		for value in range(1,22): campaign(i,value)
+		for value in range(1,22):
+			campaign(i,value,"expert")
+			campaign(i,value,"lead")
+			if i!=0: campaign(i,value)
 	var contract=Career.new(10)
 	contract.join_company(0)
 	contract.take_project(false)
@@ -77,7 +80,7 @@ func start():
 	act(contract,"quiz")
 	var gold=contract.s.money
 	contract.hire_support()
-	check(contract.s.money==gold+160 and contract.s.deadline==0 and contract.s.completed==1,"payout")
+	check(contract.s.money==gold+250 and contract.s.deadline==0 and contract.s.completed==1,"payout")
 	check(contract.project_reason()!="","cooldown")
 	contract.s.day=10
 	contract.take_project(true)

@@ -1,10 +1,8 @@
 extends "res://scripts/world.gd"
 
-const INTERVIEWS=[
-	["新版本发布前，客户说旧数据突然打不开。你会怎么处理？","先确认影响范围，复现并保留备份","直接删除旧数据","等发布后再说",0,"先保护数据，确认问题能复现，再决定修复方案。"],
-	["明天交海报，客户却说「感觉不对」。你打算怎么改？","换一个自己喜欢的颜色","先确认受众和用途，再给两版小样","重新画一遍再问",1,"先弄清客户希望打动谁，再让对方选择方向。"],
-	["同一项目的两份预算总额不同，汇报马上开始。你会怎么做？","选金额更高的那份","两份取平均值","核对来源、统计口径和日期",2,"需要先搞清两份数据的来源、口径与日期。"]]
-func interview() -> Array: return INTERVIEWS[selected]
+var dev_jobs=true
+var chosen_job="dev"
+func interview() -> Array: return Career.Tasks.INTERVIEWS[Career.JOB_IDS.find(chosen_job)]
 
 func ability_rows(state,x,y,edit:bool):
 	for i in 5:
@@ -20,25 +18,26 @@ func services():
 	match panel:
 		"phone": phone_panel()
 		"goals":
-			dialog("逆袭目标   /   自由达成","flag",685,816)
+			dialog("逆袭目标   /   自由达成","flag",750,816)
 			var tasks=[
 				["side","赚到第一笔外快","在手机接单或到咖啡馆顶班"],
 				["trial","试用转正","入职后完成一天的交付指标"],
-				["promotion1","第一次加薪","达到晋升条件，在会议桌申请专员"],
+				["promotion1","第一次加薪","达到晋升条件，在会议桌申请晋升"],
 				["first_pay","稳稳领薪","发薪当天结清全部到期账单"],
 				["free","无债一身轻","还清创业本金，提前还款可节省利息"],
-				["partner","职场王者","从实习生晋升到合伙人"]]
+				["partner","职场王者","从实习生晋升到合伙人"],
+				["legend","行业传奇","技术研发专业路线达到第 8 级"]]
 			for i in tasks.size():
 				var item=tasks[i]
-				var y=top+37+i*71
+				var y=top+30+i*64
 				var done=item[0] in s.badges
 				icon("star" if done else "flag",dialog_x+51,y,2)
 				txt(item[1],dialog_x+85,y,24,GREEN if done else INK,0,173)
 				txt(item[2],dialog_x+275,y,21,BLUE,0,373)
 				txt("已完成" if done else "+1 点",dialog_x+776,y,21,GREEN if done else MUTE,2)
-				rule(y+34)
-			txt("每个目标首次达成自动获得 1 点能力，可在人物页分配。",768,top+466,22,BLUE,1)
-			duo("phone","返回手机","ability","人物加点",top+499)
+				rule(y+31)
+			txt("每个目标首次达成自动获得 1 点能力，可在人物页分配。",768,top+486,22,BLUE,1)
+			duo("phone","返回手机","ability","人物加点",top+540)
 		"month": month_panel()
 		"bank": bank_panel()
 		"ability":
@@ -174,6 +173,10 @@ func work_panel():
 	txt("今日交付 %d / %d"%[s.done,run.target()],dialog_x+34,top+13,26,GREEN if s.paid else INK)
 	txt("本月应发 ¥ "+money(run.accrued()),dialog_x+747,top+13,26,GREEN,2)
 	rule(top+50)
+	if s.handover:
+		txt("今日已完成交接，下个工作日开始。",768,top+134,25)
+		primary("skills","查看技能",top+252)
+		return
 	if not s.clocked:
 		var why="周末休息，周一再来" if run.weekend() else ("今天已无法完成工作" if not run.fits(2,20) else "")
 		txt("打卡后，完成首个任务计入当天底薪。",768,top+123,26,INK,1)
@@ -182,11 +185,18 @@ func work_panel():
 		if why: primary("close",why,top+349)
 		else: primary("punch","上班打卡   "+run.time_label(),top+349,"case")
 		return
-	action_row("regular",top+78,"case","   /   自动完成，交付 1 份")
-	action_row("quiz",top+172,"note","   /   "+run.firm()[5]+"，答对交付 2 份")
+	action_row("regular",top+78,"case","   /   自动完成，交付 %d 份"%(1+run.aid()))
+	action_row("quiz",top+172,"note","   /   "+Career.Professions.JOBS[s.job][2]+"，答对交付 %d 份"%(2+run.aid()+int(run.expert()>0)))
 	var why=run.reason("quiz")
-	row("fast",["核对工单","校对色号","核对凭证"][s.firm]+"   /   限时挑战   ·   %d 秒"%(20+mini(10,int(s.skill/3.0))),"限时核对 6 组编号，消耗 2 小时，成功交付 2 份、额外绩效 +15" if not why else why,top+266,"star",GOLD,why!="")
-	txt("两种攻坚每天任选一次。超时或出错 3 次视为失败。",768,top+391,21,BLUE,1)
+	if run.dev():
+		row("link_intro","链路联调   /   旋转线路，连通两端","研发限时挑战    2 小时    成功额外绩效 +25    与技术评审二选一" if not why else why,top+266,"bolt",GOLD,why!="")
+	else:
+		row("fast",["核对工单","校对色号","核对凭证"][s.firm]+"   /   限时挑战","核对 6 组编号，消耗 2 小时，成功交付 2 份、额外绩效 +15" if not why else why,top+266,"star",GOLD,why!="")
+	var tip="两种攻坚每天任选一次。"
+	if run.contest(): tip="交付赛！今天交满 %d 份，额外奖励 400 元和 45 绩效。"%(run.target()+1)
+	elif run.team_size(): tip="下属 %d 人，今天剩余自动协助 %d 份。"%[run.team_size(),run.aid()]
+	elif run.expert(): tip="专家加成已生效，攻坚成功后多交 1 份。"
+	txt(tip,768,top+391,21,BLUE,1)
 	txt("当前绩效 %d    专业 %d    口碑 %d"%[s.xp,s.skill,s.rep],768,top+440,22,GREEN,1)
 
 func sprint_panel():
@@ -205,5 +215,5 @@ func action_row(id,y,ico,extra=""):
 	var why=run.reason(id)
 	var line="%d 小时   "%a[1] + run.effects([a[0],-a[2],a[3],a[4],a[5],a[6],a[7]])
 	if id=="quiz":
-		line="2 小时   体力 %d   答对得 %d 绩效、2 专业、3 口碑"%[a[3],a[7]]
+		line="2 小时   体力 %d   答对得 %d 绩效、2 专业、3 口碑"%[a[3],a[7]+run.expert()*8]
 	row("do_"+id,a[0]+extra,line if why=="" else why,y,ico,LIGHT,why!="")

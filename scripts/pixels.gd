@@ -61,7 +61,10 @@ func person(index:int, back:bool, step:int, blink:bool, level:int=0) -> Texture2
 		if level>=1: pal.f="d84642"
 		if level>=2: pal.merge({"w":"7bb5df","d":"4869a8","m":"394377","f":"f9c651"},true)
 		if level>=3: pal.merge({"w":"465080","d":"303259","m":"292943","f":"ff7471"},true)
-		if level==4: pal.merge({"w":"36405d","d":"242741","m":"202134","f":"ffc83f","o":"92364b"},true)
+		if level>=4: pal.merge({"w":"36405d","d":"242741","m":"202134","f":"ffc83f","o":"92364b"},true)
+		if level==5: pal.merge({"w":"286077","d":"20495d","f":"ffdc90"},true)
+		if level==6: pal.merge({"w":"643962","d":"452447","f":"ffcc52"},true)
+		if level==7: pal.merge({"w":"f8e1bd","d":"b97a45","m":"34233c","f":"ba3e41"},true)
 	match index:
 		1: pal.merge({"b":"be6044","h":"f09053","c":"863c39","n":"ffcb73","w":"9eeccc","d":"33a59d","f":"ed7047"},true)
 		2: pal.merge({"b":"2d355c","c":"20213f","h":"454d79","n":"666a9c","w":"ffcc5e","d":"dc8454","f":"f9f2ce"},true)
