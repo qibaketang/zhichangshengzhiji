@@ -1,14 +1,21 @@
 extends "res://scripts/ui.gd"
 
 const STUDIO=preload("res://assets/studio.png")
-const BACKGROUNDS = {"town":preload("res://assets/town.png"),"office":preload("res://assets/office.png"),"home":preload("res://assets/home.png")}
+const BACKGROUNDS = {"harbor":preload("res://assets/harbor.png"),"town":preload("res://assets/town.png"),"office":preload("res://assets/office.png"),"home":preload("res://assets/home.png")}
 # Name, icon, sign center, landing spot and clickable scenery.
 const TOWN=[
 	["云帆科技","chart",Vector2(301,319),Vector2(301,511),Rect2(119,136,355,315)],
 	["星火创意","star",Vector2(758,319),Vector2(758,511),Rect2(555,122,411,333)],
 	["远湾资本","coin",Vector2(1244,319),Vector2(1244,511),Rect2(1040,105,391,358)],
 	["咖啡馆","cup",Vector2(147,513),Vector2(304,561),Rect2(38,540,241,192)],
-	["我的公寓","home",Vector2(1394,513),Vector2(1231,559),Rect2(1293,481,243,270)]]
+	["我的公寓","home",Vector2(1394,513),Vector2(1231,559),Rect2(1293,481,243,270)],
+	["海湾街","pin",Vector2(768,727),Vector2(768,687),Rect2(647,699,242,72)]]
+const HARBOR=[
+	["海边球场","heart",Vector2(201,342),Vector2(201,556),Rect2(24,207,348,304)],
+	["跑单站","bolt",Vector2(568,342),Vector2(568,556),Rect2(389,214,345,290)],
+	["夜市摊位","coin",Vector2(941,342),Vector2(941,556),Rect2(761,224,365,291)],
+	["潮汐书屋","book",Vector2(1340,342),Vector2(1340,556),Rect2(1142,201,373,315)],
+	["回到广场","pin",Vector2(768,727),Vector2(768,687),Rect2(647,699,242,72)]]
 const OFFICE=[
 	["我的工位","case",Vector2(251,365),Vector2(251,570),Rect2(93,238,368,238)],
 	["会议桌","chart",Vector2(767,365),Vector2(767,570),Rect2(564,188,402,300)],
@@ -30,6 +37,7 @@ var arrived=-1
 var fade=0.0
 func spots() -> Array:
 	match s.zone:
+		"harbor":return HARBOR
 		"office":return OFFICE
 		"home":return HOME
 	return TOWN
@@ -147,6 +155,17 @@ func scenery():
 			if x<510 or x>1000:
 				fill(x,y,7,4,Color("ff91b7"))
 				fill(x+3,y-2,6,4,Color("ffe0e3"))
+	elif s.zone=="harbor":
+		for i in 34:
+			var sparkle=clampf(sin(i+clock*1.8),0,1)
+			fill(42+i*44,118+i%7*9,5+sparkle*9,3,Color(1,0.81,0.46,0.6*sparkle))
+		for i in 8:
+			var phase=fmod(i*0.72+clock,4.0)
+			fill(900+i%3*17+phase*9,308-phase*25,8+phase*2,8,Color(1,0.9,0.8,0.10*(4-phase)))
+		for i in 3:
+			var t=clock*0.48+i*2.1
+			actor(Vector2(245+495*i+180*sin(t),496+i*14),i+1,absf(cos(t))>0.15,cos(t)<0,false,2.65,clock+i)
+		actor(s.pos,0,walking,facing_left,facing_up,3.6,walk_clock if walking else clock)
 	else:
 		if s.zone=="office" and s.hour>=17: fill(0,0,1536,864,Color("fb773132"))
 		if s.zone=="home" and s.hour<16: fill(0,0,1536,864,Color("fff7d11a"))
@@ -191,7 +210,7 @@ func scenery():
 		icon(place[1],x-w/2+30,y,2)
 		txt(title,x+17,y-1,24,INK if active else LIGHT,1)
 		if job: icon("star",x+w/2-5,y-24,2)
-		if s.zone=="town" or i!=3:
+		if i<spots().size()-1:
 			icon("arrow",x,y+35,1.5)
 	if panel=="": controls()
 func controls():

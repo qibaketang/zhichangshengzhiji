@@ -37,9 +37,10 @@ func services():
 				txt("已完成" if done else "+1 点",dialog_x+776,y,21,GREEN if done else MUTE,2)
 				rule(y+31)
 			txt("每个目标首次达成自动获得 1 点能力，可在人物页分配。",768,top+486,22,BLUE,1)
-			duo("phone","返回手机","ability","人物加点",top+540)
+			button("freedom","财务自由",dialog_x+28,top+540,241,58,LIGHT,"chart")
+			button("phone","返回手机",dialog_x+288,top+540,241,58)
+			button("ability","人物加点",dialog_x+548,top+540,240,58,GOLD)
 		"month": month_panel()
-		"bank": bank_panel()
 		"ability":
 			dialog("人物等级   /   Lv.%d"%s.rank,"star",630,592)
 			txt("成长 %d / %d"%[s.growth,s.rank*40],dialog_x+65,top+15,24)
@@ -48,12 +49,12 @@ func services():
 			txt("每升一级获得 2 点，每项上限 6 点。",768,top+418,21,BLUE,1)
 			primary("profile","返回人物",top+444)
 		"map":
-			dialog("晴湾出行   /   城区快线","pin",564,719)
-			var places=["公司","咖啡馆","公寓","中央广场"]
-			for i in 4:
+			dialog("晴湾出行   /   城区快线","pin",656,719)
+			var places=["公司","咖啡馆","公寓","中央广场","海湾街"]
+			for i in 5:
 				var block=(i==0 and s.firm<0) or (i==2 and run.homeless())
-				row("travel"+str(i),places[i],"尚未入职" if i==0 and block else ("需先补缴房租" if block else ("15 分钟   车费 10 元" if s.money>=10 else "现金不足，仍可步行")),top+i*90,["case","cup","home","flag"][i],LIGHT,block or s.money<10 or s.hour*60+int(s.minute)+15>1320)
-			txt("免费步行可直接点击街区建筑。",768,top+402,22,BLUE,1)
+				row("travel"+str(i),places[i],"尚未入职" if i==0 and block else ("需先补缴房租" if block else ("15 分钟   车费 10 元" if s.money>=10 else "现金不足，仍可步行")),top+i*90,["case","cup","home","flag","pin"][i],LIGHT,block or s.money<10 or s.hour*60+int(s.minute)+15>1320)
+			txt("免费步行可直接点击街区建筑。",768,top+492,22,BLUE,1)
 		"bag":
 			dialog("我的背包   /   生活用品","case",518,742)
 			for i in 3:
@@ -63,28 +64,34 @@ func services():
 			txt("已购用品可点击变现，回收价为原价的 60%。",768,top+294,21,BLUE,1)
 			primary("shop","前往商店",top+330,"coin")
 		"sidejob":
-			dialog("兼职大厅   /   即时结算","coin",404,747)
+			dialog("兼职大厅   /   即时结算","coin",586,770)
 			action_row("side",top,"cup")
 			action_row("freelance",top+99,"case")
-			txt("每天限一单。通过工作或学习提升专业，解锁远程单。",768,top+249,22,BLUE,1)
+			var a=run.activity("consult")
+			var why=run.unavailable(a)
+			row("act_consult",a.name,why if why else "4 小时   现金 +%d   体力 -37   口碑 +3"%a.cash,top+198,"chart",LIGHT,why!="")
+			txt("顶班和远程单每天二选一。独立咨询可另接一单。",768,top+319,22,BLUE,1)
+			duo("today","今日机会","harbor","去海湾街",top+373)
 		"savings":
-			dialog("晴湾储蓄   /   活期账户","coin",449,686)
+			dialog("晴湾储蓄   /   活期账户","coin",529,686)
 			txt("现金 ¥ "+money(s.money),dialog_x+36,top+17)
 			txt("存款 ¥ "+money(s.deposit),dialog_x+648,top+17,24,GREEN,2)
-			txt("按本月最低存款的 1%% 计息，预计到账 %d 元。"%run.yield_due(),768,top+88,22,BLUE,1)
+			txt("按本月最低存款的 1%% 计息，预计到账 %d 元。"%run.deposit_yield(),768,top+88,22,BLUE,1)
 			txt("账单只扣现金，请提前取回周转金。",768,top+135,22,RED,1)
 			button("put","存入 500",dialog_x+28,top+189,304,55,LIGHT,"",s.money<500)
 			button("take","取回 500",778,top+189,304,55,LIGHT,"",s.deposit<500)
-			primary("bank","返回银行",top+266)
+			button("save_more","存入 %s"%money(mini(50000,s.money)),dialog_x+28,top+260,304,55,LIGHT,"",not s.money)
+			button("withdraw_all","全部取回",778,top+260,304,55,LIGHT,"",not s.deposit)
+			primary("bank","返回银行",top+341)
 		"payment":
 			dialog("还款确认","book",352,674,false)
-			var pay=mini(s.money,mini(int(ticket),run.outstanding()))
+			var pay=mini(s.money,mini(int(ticket),run.repayable()))
 			txt("本次支付 ¥ "+money(pay)+"    付款后现金 ¥ "+money(s.money-pay),768,top+18,25,INK,1)
 			txt("先补缴逾期账单，再抵扣本期本金和后续欠款。",768,top+88,23,BLUE,1)
 			duo("bank","再想想","pay","确认支付",top+154)
 		"blocked":
 			dialog("暂时无法回家","home",354,674)
-			txt("先付清欠租与生活费，恢复公寓使用权。",768,top+18,25,RED,1)
+			txt("先付清欠租，恢复公寓使用权。",768,top+18,25,RED,1)
 			txt("可在外过夜，但每晚少恢复 20 体力。",768,top+88,23,BLUE,1)
 			duo("sidejob","去兼职","bank","去补缴",top+154)
 
@@ -98,11 +105,11 @@ func phone_panel():
 	txt("晴湾  4G",978,108,21,LIGHT,2)
 	txt("¥ "+money(s.money),558,170,38,LIGHT)
 	txt("应发 ¥ "+money(run.accrued()),974,171,23,GOLD,2)
-	txt("7 日工资到账后自动扣款",557,221,21,LIGHT)
+	txt(run.pressure().label+"   /   7 日发薪",557,221,21,LIGHT,0,420)
 	var apps=[
 		["jobs","招聘","case","ffd480"],["sidejob","接单","cup","ffae99"],["bank","银行","coin","95ddc6"],
-		["mission","上班","flag","8dd4e9"],["profile","人物","star","fac689"],["ledger","账本","book","c5bde4"],
-		["map","出行","pin","b3dec3"],["shop","商店","home","ffbbb0"],["goals","目标","star","99d8f3"]]
+		["today","今日","flag","8dd4e9"],["profile","人物","star","fac689"],["ledger","账本","book","c5bde4"],
+		["map","出行","pin","b3dec3"],["harbor","海湾街","home","ffbbb0"],["goals","目标","star","99d8f3"]]
 	for i in 9:
 		var x=614+(i%3)*154
 		var y=323+int(i/3.0)*133
@@ -115,61 +122,34 @@ func phone_panel():
 	button("close","放下手机",620,690,296,62,GOLD)
 	slab(705,792,126,6,LIGHT,2)
 
-func bank_panel():
-	dialog("晴湾银行   /   第 %d 个月"%run.month(),"coin",704,813)
-	var x=dialog_x+35
-	var r=dialog_x+dialog_w-36
-	var left=run.forecast()
-	txt("现金 ¥ "+money(s.money),x,top+15,28)
-	txt("剩余本金 ¥ "+money(s.debt),r,top+15,26,RED,2)
-	rule(top+54)
-	var lines=[
-		["应发底薪 %d  +  绩效 %d  +  存息 %d"%[s.base_pay,s.perf_pay,run.yield_due()],run.accrued()+run.yield_due()],
-		["房租 %d  +  生活费 %d"%[run.plan()[3],run.plan()[4]],-run.expenses()],
-		["本期本金 %d  +  利息 %d  +  罚息 %d"%[run.instalment(),run.interest(),run.penalty_interest()],-run.instalment()-run.interest()-run.penalty_interest()],
-		["逾期款项"+("   第 %d 天结束前补缴"%s.deadline_cash if s.deadline_cash else ""),-run.overdue()]]
-	for i in 4:
-		txt(lines[i][0],x,top+92+i*45,23,INK)
-		txt("%+d 元"%lines[i][1],r,top+92+i*45,24,GREEN if not i else RED,2)
-	rule(top+258)
-	txt("按现有收入，7 日"+("还差" if left<0 else "可余")+" ¥ "+money(abs(left)),768,top+302,29,RED if left<0 else GREEN,1)
-	txt("月息 2%  ·  逾期本金加收 5%  ·  提前还款可减少本息",768,top+355,21,BLUE,1)
-	var amounts=[200,1000,run.overdue() if run.overdue() else run.outstanding()]
-	for i in 3:
-		var amount=mini(s.money,mini(amounts[i],run.outstanding()))
-		var label=["还 200","还 1,000","补缴逾期" if run.overdue() else "尽额偿还"][i]
-		button("repay"+str(amounts[i]),label,x+i*252,top+399,235,63,GOLD if i==2 else LIGHT,"",not amount or (i<2 and amount<amounts[i]))
-	button("savings","储蓄 ¥ "+money(s.deposit),x,top+488,235,61,LIGHT,"coin")
-	button("ledger","查看流水",x+252,top+488,235,61,LIGHT,"book")
-	button("month","上期月报",x+504,top+488,235,61,LIGHT,"chart",s.last.is_empty())
-
 func month_panel():
 	var m=s.last
-	dialog("第 %d 个月  /  发薪日"%m.month,"star",707,800,false)
+	dialog("第 %d 个月  /  发薪日"%m.month,"star",756,800,false)
 	var x=dialog_x+40
 	var r=dialog_x+dialog_w-40
 	txt("月末现金 ¥ "+money(m.end),x,top+17,29)
 	txt("现金变化 %+d 元"%m.net,r,top+17,24,GREEN if m.net>=0 else RED,2)
 	rule(top+55)
 	var lines=[
-		["月内其他现金变动（含存取款）",m.other],
-		["底薪 %d  +  绩效 %d  +  存息 %d"%[m.pay,m.bonus,m.dividend],m.pay+m.bonus+m.dividend],
+		["其他现金变化（含短借到账及存取款）",m.other],
+		["底薪 %d  +  绩效 %d  +  被动收入 %d"%[m.pay,m.bonus,m.dividend],m.pay+m.bonus+m.dividend],
 		["房租 %d  +  生活费 %d"%[m.rent,m.living],-m.rent-m.living],
 		["本金 %d  +  利息 %d  +  罚息 %d"%[m.principal,m.fee,m.penalty],-m.principal-m.fee-m.penalty],
-		["往期未清账单",-m.previous]]
+		["往期欠付、短借归还、委托退款",-m.previous-m.get("bridge",0)-m.get("chargebacks",0)]]
 	for i in 5:
 		txt(lines[i][0],x,top+96+i*43,22,INK)
 		txt("%+d"%lines[i][1],r,top+96+i*43,24,BLUE,2)
 	rule(top+296)
-	txt("本次实扣 ¥ "+money(m.paid),x,top+337,25)
+	txt("全月实扣 ¥ "+money(m.paid),x,top+337,25)
 	txt("剩余本金 ¥ "+money(m.debt),r,top+337,25,RED,2)
-	box(x,top+384,720,93,NAVY)
-	txt("当期欠付 %d 元，最迟第 %d 天补齐。"%[m.due,m.deadline] if m.due else "本月账单全部结清！",768,top+412,24,GOLD,1)
-	txt("兼职、取回储蓄或出售用品后，去银行补缴。" if m.due else "新的一个月，继续冲击更高的职位吧。",768,top+449,21,LIGHT,1)
-	primary("read","进入新月份" if s.unread else "返回银行",top+509,"sun")
+	txt("已预支 %d 元    7 日实发 %d 元    基金涨跌 %+d 元"%[m.get("advance",0),m.get("received",m.pay+m.bonus),m.get("fund_delta",0)],768,top+383,21,BLUE,1)
+	box(x,top+421,720,93,NAVY)
+	txt("当期欠付 %d 元，最迟第 %d 天补齐。"%[m.due,m.deadline] if m.due else "账单已结清    /    连续盈余 %d 个月"%m.get("streak",0),768,top+449,24,GOLD,1)
+	txt("兼职、取回储蓄或出售用品后，去银行补缴。" if m.due else "存取款与基金本金不计入盈余。去资产经营查看财务自由进度。",768,top+486,21,LIGHT,1)
+	primary("read","进入新月份" if s.unread else "返回银行",top+550,"sun")
 
 func work_panel():
-	dialog(run.firm()[0]+"   /   "+run.title()+(" · 试用" if s.trial else ""),"case",597,780)
+	dialog(run.firm()[0]+"   /   "+run.title()+(" · 试用" if s.trial else ""),"case",698,780)
 	txt("今日交付 %d / %d"%[s.done,run.target()],dialog_x+34,top+13,26,GREEN if s.paid else INK)
 	txt("本月应发 ¥ "+money(run.accrued()),dialog_x+747,top+13,26,GREEN,2)
 	rule(top+50)
@@ -183,7 +163,9 @@ func work_panel():
 		txt("今日底薪 %d 元    达标奖金 %d 元"%[int(run.salary()/5.0),run.bonus_today()],768,top+195,27,GREEN,1)
 		txt("11:00 起打卡算迟到，扣 5 口碑。20:00 截止交付。",768,top+260,22,BLUE,1)
 		if why: primary("close",why,top+349)
-		else: primary("punch","上班打卡   "+run.time_label(),top+349,"case")
+		else:
+			primary("punch","上班打卡   "+run.time_label(),top+328,"case")
+			action_row("batch",top+411,"bolt","   /   含自动打卡，完成今日指标")
 		return
 	action_row("regular",top+78,"case","   /   自动完成，交付 %d 份"%(1+run.aid()))
 	action_row("quiz",top+172,"note","   /   "+Career.Professions.JOBS[s.job][2]+"，答对交付 %d 份"%(2+run.aid()+int(run.expert()>0)))
@@ -196,8 +178,9 @@ func work_panel():
 	if run.contest(): tip="交付赛！今天交满 %d 份，额外奖励 400 元和 45 绩效。"%(run.target()+1)
 	elif run.team_size(): tip="下属 %d 人，今天剩余自动协助 %d 份。"%[run.team_size(),run.aid()]
 	elif run.expert(): tip="专家加成已生效，攻坚成功后多交 1 份。"
-	txt(tip,768,top+391,21,BLUE,1)
-	txt("当前绩效 %d    专业 %d    口碑 %d"%[s.xp,s.skill,s.rep],768,top+440,22,GREEN,1)
+	action_row("batch",top+360,"bolt","   /   完成剩余指标")
+	txt(tip,768,top+484,21,BLUE,1)
+	txt("当前绩效 %d    专业 %d    口碑 %d"%[s.xp,s.skill,s.rep],768,top+534,22,GREEN,1)
 
 func sprint_panel():
 	dialog(["核对工单","校对色号","核对凭证"][s.firm]+"    /    限时攻坚","star",528,800,false)

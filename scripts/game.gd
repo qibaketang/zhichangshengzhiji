@@ -1,6 +1,6 @@
 extends "res://scripts/front.gd"
 
-var save_path = "user://career_paths.save"
+var save_path = "user://comeback.save"
 var testing=false
 var bgm=AudioStreamPlayer.new()
 var fx=AudioStreamPlayer.new()
@@ -62,7 +62,7 @@ func restore():
 		locked=true
 		var data=read_file(path)
 		if not data: continue
-		if not data.state.get("version",0) is int or data.state.get("version",0)>3: return
+		if not data.state.get("version",0) is int or data.state.get("version",0)>4: return
 		if not run.load_state(data.state): continue
 		locked=false
 		from_backup=path!=save_path
@@ -73,9 +73,9 @@ func restore():
 		if data.get("full",false): get_window().mode=Window.MODE_FULLSCREEN
 		return
 	if not locked:
-		for path in ["user://first_month.save","user://first_month.save.bak","user://harbor.save","user://harbor.save.bak"]:
+		for path in ["user://career_paths.save","user://career_paths.save.bak","user://first_month.save","user://first_month.save.bak","user://harbor.save","user://harbor.save.bak"]:
 			var old=read_file(path)
-			if old and old.state.get("version") in [1,2] and Career.new().load_state(old.state):
+			if old and old.state.get("version") in [1,2,3] and Career.new().load_state(old.state):
 				legacy=old.state
 				break
 
@@ -135,6 +135,10 @@ func enter_place(i):
 			elif i==4:
 				if run.homeless(): show_panel("blocked")
 				else: visit("home",Vector2(768,665))
+			elif i==5: visit("harbor",Vector2(768,665))
+		"harbor":
+			if i==4: visit("town",TOWN[5][3])
+			else: show_panel(["court","delivery","market","books"][i])
 		"office":
 			if i==3: visit("town",TOWN[s.firm][3])
 			else: show_panel(["work","meeting","lounge"][i])
@@ -147,13 +151,14 @@ func select_goal():
 		show_panel("bank")
 		return
 	if s.firm<0: show_panel("jobs")
-	elif run.weekend() and not panel: show_panel("sidejob")
+	elif run.weekend() and panel in ["","today"]: show_panel("sidejob")
 	elif s.zone=="office":
 		var meeting=panel in ["profile","roadmap"] or (run.qualifies() and not s.reviewed and s.clocked)
 		show_panel("")
 		walk_to(1 if meeting else 0)
 	else:
 		if s.zone=="home": visit("town",TOWN[4][3])
+		elif s.zone=="harbor": visit("town",TOWN[5][3])
 		show_panel("")
 		walk_to(s.firm)
 
@@ -186,7 +191,27 @@ func allocate(state:Dictionary,i:int,amount:int):
 	state.points-=amount
 	state.abilities[i]+=amount
 
+func preview_rent():
+	rent_demo=true
+	if not preview: stored_run=run
+	preview=true
+	started=true
+	run=Career.new(44)
+	run.join_company(0,"dev")
+	s=run.s
+	s.merge({"day":4,"hour":16,"speed":0,"money":420,"energy":52,"debt":4400,
+		"paid":true,"done":run.target(),"attended":true,"clocked":true,"trial":false,
+		"prepaid":600,"billed_day":3,"wages":2,"base_pay":1460,"perf_pay":240,
+		"zone":"harbor","pos":Vector2(770,616),"badges":["trial"]},true)
+	s.period.merge({"living":150,"principal":600,"paid":750},true)
+	s.journal.clear()
+	run.log_item("房租挑战 · 今晚要付 1,050 元，手头只有 420 元")
+	last_points=s.points
+	reward_time=0
+	show_panel("today")
+
 func preview_branch():
+	rent_demo=false
 	if not preview: stored_run=run
 	preview=true
 	started=true
@@ -216,11 +241,13 @@ func front_action(id:String) -> bool:
 		return true
 	match id:
 		"preview": preview_branch()
+		"survival": preview_rent()
 		"preview_end":
 			if not preview: return true
 			run=stored_run
 			s=run.s
 			preview=false
+			rent_demo=false
 			started=false
 			reward_time=0
 			show_panel("title")
@@ -359,7 +386,7 @@ func handle_app(id:String) -> bool:
 		return true
 	if id.begins_with("travel"):
 		var i=id.right(1).to_int()
-		var dests=["office","town","home","town"]
+		var dests=["office","town","home","town","harbor"]
 		if s.money<10 or s.hour*60+int(s.minute)+15>1320: return true
 		if (i==0 and s.firm<0) or (i==2 and run.homeless()): return true
 		run.cash(-10)
@@ -421,6 +448,9 @@ func handle_app(id:String) -> bool:
 			play("bonus")
 			persist()
 			show_panel("bank")
+		"save_more","withdraw_all":
+			run.transfer(mini(50000,s.money) if id=="save_more" else -s.deposit)
+			persist()
 		"put","take":
 			run.transfer(500 if id=="put" else -500)
 			persist()
@@ -433,9 +463,63 @@ func handle_app(id:String) -> bool:
 		_: return false
 	return true
 
+func life_click(id:String) -> bool:
+	if id.begins_with("act_"):
+		offer_id=id.substr(4)
+		if panel!="activity": origin_panel=panel
+		show_panel("activity")
+		return true
+	if id.begins_with("stock_") or id.begins_with("price_"):
+		if id.begins_with("stock_"): stock=int(id.substr(6))
+		else: price=int(id.substr(6))
+		return true
+	if id.begins_with("invest_"):
+		if run.fund_buy(int(id.substr(7))): persist()
+		return true
+	match id:
+		"today","fund","freedom","finance","nights","court","books","delivery","market": show_panel(id)
+		"harbor":
+			if s.zone=="town":
+				show_panel("")
+				walk_to(5)
+			elif s.zone=="harbor": show_panel("")
+			else: visit("harbor",Vector2(768,665))
+		"accept_offer":
+			var a=run.activity(offer_id)
+			var paid_stake=run.escrow()
+			if run.life_action(offer_id):
+				receipt_title="行动完成"
+				receipt_line=activity_stats(a)
+				if offer_id=="tender": receipt_line="明天 13 点前开工，留出 5 小时和 45 体力，违约损失全部垫款。"
+				elif offer_id=="contract": receipt_line="明天 19 点前开始交付，留出 3 小时和 25 体力。"
+				elif paid_stake and offer_id=="finish": receipt_line="收回垫款 %d 元，额外净赚 %d 元。"%[paid_stake,a.cash-paid_stake]
+				elif a.npc>=0: receipt_line+="    "+Career.PEOPLE[a.npc]+" 交情 %d / 3"%s.contacts[a.npc]
+				play("bonus")
+				persist()
+				show_panel("receipt")
+			else: required_panel()
+		"trade":
+			if run.trade(stock,price):
+				receipt_title="收摊了    /    "+run.city_name()
+				receipt_line="成本 %d 元   ·   售价 %d 元   ·   下次熟客加成 +%d 份"%[stock*12,price,mini(5,s.sales)]
+				play("bonus")
+				persist()
+				show_panel("receipt")
+		"advance_pay","bridge","redeem":
+			var ok=false
+			if id=="advance_pay": ok=run.draw_salary()
+			elif id=="bridge": ok=run.borrow()
+			else: ok=run.fund_exit()
+			if ok:
+				play("bonus")
+				persist()
+				show_panel("bank")
+		_: return false
+	return true
+
 func activate(id:String):
 	play()
-	if front_action(id) or career_action(id) or handle_app(id): return
+	if front_action(id) or career_action(id) or life_click(id) or handle_app(id): return
 	if id.begins_with("go") and id.length()==3:
 		show_panel("")
 		walk_to(id.right(1).to_int())
@@ -551,6 +635,7 @@ func _input(event):
 				KEY_K: activate("skills")
 				KEY_R: activate("roadmap")
 				KEY_B: activate("bank")
+				KEY_O: activate("today")
 				KEY_M: activate("map")
 				KEY_T: activate("phone")
 				KEY_G: activate("goals")
@@ -558,7 +643,7 @@ func _input(event):
 				KEY_H: activate("help")
 				KEY_N: activate("sleep")
 				_:
-					if k>=KEY_1 and k<=KEY_5: walk_to(k-KEY_1)
+					if k>=KEY_1 and k<=KEY_6: walk_to(k-KEY_1)
 		elif not hits.is_empty():
 			pointer=Vector2(-100,-100)
 			if k in [KEY_TAB,KEY_RIGHT,KEY_DOWN,KEY_LEFT,KEY_UP]:
@@ -569,7 +654,7 @@ func _input(event):
 				if focus>=0 and focus<hits.size(): activate(hits[focus][0])
 				elif panel=="title": activate("resume" if existing else "begin")
 				elif panel=="story": activate("page")
-				elif panel in ["morning","promoted","feedback"]: activate("next")
+				elif panel in ["morning","promoted","feedback","receipt"]: activate("next")
 				else: focus=1 if hits[0][0]=="close" and hits.size()>1 else 0
 			elif k>=KEY_1 and k<=KEY_5:
 				var index=k-KEY_1+(1 if hits[0][0]=="close" else 0)

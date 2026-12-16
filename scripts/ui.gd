@@ -178,9 +178,24 @@ func hud():
 	box(1444,22,70,68,GOLD if hover else PAPER)
 	icon("gear",1479,55,3)
 	if not on: return
+	button("today","今日机会  O",22,150,201,53,GOLD,"flag")
+	button("harbor","海湾街",236,150,167,53,PAPER,"pin")
+	var risk=run.pressure()
+	var warn=hit("bank",1154,150,275,53)
+	box(1154,150,275,53,[GREEN,Color("aa611d"),RED,Color("94214d")][risk.level],warn)
+	txt(risk.label,1291,176,22,LIGHT,1,255)
 	if preview:
-		slab(26,145,245,39,NAVY,3)
-		txt("晋升体验   /   不存档",148,164,21,GOLD,1)
+		slab(22,217,183,39,NAVY,3)
+		txt("体验中 · 不存档",114,236,20,GOLD,1)
+	if s.contract:
+		var alert=hit("today",553,225,430,46)
+		var start=13 if run.escrow() else 19
+		var due_today=s.contract.due<=s.day
+		var late=due_today and (s.hour>start or (s.hour==start and int(s.minute)>0))
+		var due_text=("今天" if due_today else "明天")+"最晚 %d:00 开工"%start
+		if late: due_text="已超时，今晚结算"
+		box(553,225,430,46,RED if due_today else NAVY,alert)
+		txt(("垫款 ¥ %s"%money(run.escrow()) if run.escrow() else "委托尾款 ¥ %d"%s.contract.balance)+"   ·   "+due_text,768,248,22,LIGHT,1,406)
 	if run.offer_active():
 		var active=hit("jobs",1132,677,377,55)
 		box(1132,677,377,55,GOLD if active else NAVY,true)
@@ -231,9 +246,9 @@ func money(n):
 
 func toast_draw():
 	if reward_time>0 and panel=="":
-		box(1125,151,304,55,NAVY,true)
-		icon("star",1156,178,2)
-		txt("成长奖励   能力点 +%d"%reward_amount,1191,178,22,GOLD)
+		box(1125,218,304,55,NAVY,true)
+		icon("star",1156,245,2)
+		txt("成长奖励   能力点 +%d"%reward_amount,1191,245,22,GOLD)
 	if toast_time>0 and panel=="":
 		var w=clampf(FONT.get_string_size(toast,HORIZONTAL_ALIGNMENT_LEFT,-1,24).x+64,300,680)
 		box(768-w/2,153,w,57,NAVY,true)

@@ -4,7 +4,7 @@ const COMMON = ["实习生","初级工程师","工程师","高级工程师"]
 const PATHS = {
 	"expert":["技术专家","资深专家","首席架构师","行业传奇"],
 	"lead":["技术主管","技术经理","技术总监","合伙人"]}
-const INCREASE = [0,600,1350,2300,3700,5500,7800,11200]
+const INCREASE = [0,1350,3850,7350,12350,21350,36350,76350]
 const BONUS = [120,160,210,280,370,480,650,900]
 # Performance, professional experience, reputation, specialist skill level.
 const DEV_GOALS = [[70,5,55,0],[110,12,60,0],[155,21,65,0],[190,30,68,1],

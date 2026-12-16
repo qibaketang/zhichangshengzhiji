@@ -11,7 +11,7 @@ func _initialize():
 	for mode in 3:
 		r.configure(mode)
 		verify(r.s.money==r.plan()[1] and r.s.debt==r.plan()[2],"opening")
-		verify(-r.forecast()+r.s.money==r.expenses()+r.instalment()+r.interest(),"first bills")
+		verify(-r.forecast()+r.s.money==r.expenses()+r.instalment()+ceili((r.s.debt-r.instalment())*0.02),"first bills")
 	r=Career.new(1)
 	r.advance(30)
 	verify(r.s.hour==9 and r.s.minute==0,"30 seconds")
@@ -33,7 +33,7 @@ func _initialize():
 		r.s.base_pay=1600-due
 		verify(r.forecast()==-due,"forecast")
 		r.settle()
-		verify(r.s.money==maxi(0,-due) and r.overdue()==maxi(0,due),"boundary")
+		verify(r.s.money==maxi(0,-due) and r.overdue()==maxi(0,due)+ceili(maxi(0,due)*0.05),"boundary")
 		verify(r.s.debt==4000+maxi(0,due) and r.s.closed==1,"principal no duplication")
 		verify(r.s.day==8 and r.s.unread,"unread next month")
 		var snapshot=r.s.duplicate(true)
@@ -48,8 +48,8 @@ func _initialize():
 			verify(r.penalty_interest()==10,"overdue interest")
 			r.s.unread=false
 			r.perform("side")
-			r.repay(200)
-			verify(r.s.money==60 and r.s.debt==4000 and not r.s.deadline_cash,"bridge a 200 gap")
+			r.repay(210)
+			verify(r.s.money==50 and r.s.debt==4000 and not r.s.deadline_cash,"bridge a 200 gap")
 			verify(r.instalment()==1000,"late payment is not a prepayment")
 	r=Career.new(10)
 	r.repay(200)
@@ -68,13 +68,13 @@ func _initialize():
 	r=Career.new(1)
 	r.s.day=7
 	r.settle()
-	verify(not r.s.result and r.overdue()==1600 and r.s.arrears==500,"rent crisis")
+	verify(not r.s.result and r.overdue()==1650 and r.s.arrears==150,"rent crisis")
 	r.s.unread=false
-	for day in 3: r.settle()
+	for day in 1: r.settle()
 	verify(r.homeless(),"housing unavailable")
-	r.cash(500)
-	r.repay(500)
-	verify(not r.homeless() and r.overdue()==1100,"rent restored")
+	r.cash(150)
+	r.repay(150)
+	verify(not r.homeless() and r.overdue()==1550,"rent restored")
 	r=Career.new(1)
 	r.join_company(0)
 	r.punch()
@@ -88,7 +88,7 @@ func _initialize():
 	r.join_company(2)
 	r.punch()
 	r.perform("regular")
-	verify(r.accrued()==1690 and r.s.money==390,"re-employment and partial wage")
+	verify(r.accrued()==1690 and r.s.money==340,"re-employment and partial wage")
 	var state=r.s.duplicate(true)
 	state.version=1
 	state.pending=3
@@ -99,9 +99,9 @@ func _initialize():
 	state.level=1
 	state.erase("debt")
 	r=Career.new()
-	verify(r.load_state(state) and r.s.debt==0 and r.s.money==390 and r.s.company=="yuanwan","legacy balances")
+	verify(r.load_state(state) and r.s.debt==0 and r.s.money==340 and r.s.company=="yuanwan","legacy balances")
 	verify(r.s.pending==3 and r.s.deadline==9 and r.s.progress==4,"legacy event and project")
-	state.version=4
+	state.version=5
 	verify(not r.load_state(state),"reject future version")
 	print("MONTH FAILURES ",failed)
 	quit(failed)

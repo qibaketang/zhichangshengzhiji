@@ -2,6 +2,7 @@ extends "res://scripts/tech_ui.gd"
 
 func panels():
 	match panel:
+		"today","activity","receipt","bank","finance","fund","freedom","market","court","delivery","books","nights": life_panel()
 		"welcome":
 			dialog("第一天   /   重新出发","flag",556,790,false)
 			var x=dialog_x+36
@@ -9,10 +10,10 @@ func panels():
 			txt("手头现金 ¥ "+money(s.money),x,top+82,26,GREEN)
 			txt("创业欠款 ¥ "+money(s.debt),dialog_x+dialog_w-38,top+82,26,RED,2)
 			rule(top+120)
-			txt("7 日发薪后，要付 %d 元。"%(-run.forecast()+s.money),x,top+162,27)
-			txt("先找份全职，或者去咖啡馆顶班，马上赚 %d 元。"%(-run.action("side")[2]),x,top+221,23,BLUE)
-			txt("街上时间会流逝，打开手机或阅读对话时会暂停。",x,top+266,23,BLUE)
-			duo("sidejob","先赚一笔","jobs","查看招聘",top+314)
+			txt("2 日还 %d，4 日交租 %d，6 日再还 %d。"%[run.scheduled(2)[2],run.plan()[3],run.plan()[5]-run.scheduled(2)[2]],x,top+162,27)
+			txt("每天花 %d 元。工资 7 日才到账，可以预支或赚外快。"%run.scheduled(1)[1],x,top+221,23,BLUE)
+			txt("按 O 看今日机会，B 查账，点击海湾街跑单、摆摊。",x,top+266,23,BLUE)
+			duo("today","先看机会","jobs","查看招聘",top+314)
 			button("close","我想先逛逛",626,top+384,284,49)
 		"jobs": hiring_panel()
 		"offer": job_offer()
@@ -78,7 +79,7 @@ func panels():
 				var a=Career.UPGRADES[i]
 				var owned=a[0] in s.upgrades
 				row("buy"+str(i),a[1]+("   已购入" if owned else "   ¥ %d"%a[2]),a[3],top+92*i,["bolt","book","moon"][i],LIGHT,owned or s.money<a[2])
-			txt("当前现金 ¥ %d     距离交租还有 %d 天"%[s.money,6-run.weekday()],768,top+294,22,BLUE,1)
+			txt("当前现金 ¥ %d     "%s.money+run.pressure().label,768,top+294,22,BLUE,1)
 		"event":
 			var e=run.event()
 			dialog(e[0]+" · 突发事件","flag",470,758,false)
@@ -89,28 +90,40 @@ func panels():
 				row("choice"+str(i),a[0],run.effects(a) if not shortfall else "现金不足",top+113+i*95,"",LIGHT,shortfall)
 			txt(run.notice if run.notice else "当前现金 %d 元    体力 %d    心情 %d    口碑 %d"%[s.money,s.energy,s.mood,s.rep],768,top+326,21,BLUE,1,678)
 		"sleep":
-			dialog("结束第 %d 天  ·  "%s.day+run.date_label(),"moon",488,762,s.hour<22)
+			dialog("结束第 %d 天  ·  "%s.day+run.date_label(),"moon",558,806,s.hour<22)
 			var last=run.weekday()==6
 			txt("当前现金 ¥ "+money(s.money),dialog_x+35,top+13)
 			txt("本月应发 ¥ "+money(run.accrued()),dialog_x+dialog_w-35,top+13,24,BLUE,2)
 			rule(top+51)
-			var left=run.forecast()
-			txt(("今晚" if last else "按当前收入，月底")+("还差 ¥ " if left<0 else "可余 ¥ ")+money(abs(left)),768,top+97,30,RED if left<0 else GREEN,1)
+			var tonight=run.schedule()[0]
+			var left=tonight.left
+			txt(("今晚扣 %d 元，"%tonight.cost)+("还差 ¥ " if left<0 else "可余 ¥ ")+money(abs(left)),768,top+97,30,RED if left<0 else GREEN,1)
 			var loss=run.loss_tonight()
 			var msg="今日未达标，将损失 %d 口碑"%loss if loss else "今日没有漏交处罚"
 			if loss and s.rep<=loss: msg="口碑将归零，你会被辞退。已赚工资保留。"
-			if s.deadline_cash==s.day: msg="最后期限已到，欠款未补齐将破产！"
+			if s.deadline_cash==s.day and left<0: msg="最后期限已到，欠款未补齐将破产！"
 			txt(msg,768,top+155,24,RED if loss or run.overdue() else BLUE,1)
-			txt("发薪后再扣生活账单与本息。19:00 前入睡可额外恢复体力。",768,top+207,21,BLUE,1)
-			duo("bank","查账与还款","settle","确认睡觉"+("并月结" if last else ""),top+285)
+			txt(("大单未交付，损失垫款 %d 元、口碑 -10"%run.escrow() if run.escrow() else "委托未交付，今晚退 350 元、口碑 -10") if run.missed_job() else ("今晚先发薪 %d 元，再扣账单。"%tonight.pay if last else "19 点前入睡有额外恢复。到期未还本金加收 5% 罚息。"),768,top+207,21,BLUE,1)
+			txt("已逾期 %d 元，计入今晚余额预测。"%run.overdue() if run.overdue() else "存款和基金不会自动抵扣，缺钱时可以去银行取回。",768,top+251,21,BLUE,1)
+			duo("bank","查账与还款","settle","确认睡觉"+("并月结" if last else ""),top+321)
 		"morning":
-			dialog("第 %d 天 · "%s.day+Career.DAYS[run.weekday()],"sun",385,768,false)
+			if rent_demo and s.day==5:
+				var ok=not run.overdue()
+				dialog("房租挑战   /   "+("按时交租！" if ok else "进入宽限期"),"home",489,798,false)
+				txt(s.day_log,768,top+26,26,GREEN if ok else RED,1)
+				txt("今晚的账单已结清。6 日还有一笔还款。" if ok else "尚欠 %d 元，第 %d 天结束前补齐仍可翻身。"%[run.overdue(),s.deadline_cash],768,top+99,24,INK,1)
+				txt("可以继续体验，所有操作都不会改动正式存档。",768,top+159,22,BLUE,1)
+				duo("preview_end","回到标题","survival","再试一种办法",top+215)
+				primary("today","继续体验 · 今日机会",top+298)
+				return
+			dialog("第 %d 天 · "%s.day+Career.DAYS[run.weekday()],"sun",456,798,false)
 			txt(run.report,768,top+16,24,INK,1,690)
 			txt("昨日"+run.note,768,top+71,23,BLUE,1,690)
 			var tip="周末不用交付，进修或兼职吧。" if run.weekend() else ("今天记得去工位打卡。" if s.firm>=0 else "新的一天，去看看招聘吧。")
 			if run.overdue(): tip="尚欠 %d 元，第 %d 天结束前补齐。"%[run.overdue(),s.deadline_cash]
 			txt(tip,768,top+128,24,RED if run.overdue() else GREEN,1)
-			primary("close","开始新的一天",top+191)
+			txt(s.day_log,768,top+183,23,INK,1)
+			duo("close","开始新的一天","today","今日机会 · "+run.city_name(),top+244)
 		_: auxiliary()
 
 func auxiliary():
@@ -121,7 +134,7 @@ func auxiliary():
 			dialog("收支与经历","book",617,766)
 			txt("现金 ¥ "+money(s.money),dialog_x+33,top+11)
 			txt("今日收入 %d    支出 %d"%[s.income,s.expense],dialog_x+dialog_w-33,top+11,24,BLUE,2)
-			txt("7 日发薪，房租及生活费共 %d 元。"%run.expenses(),dialog_x+33,top+65,22,RED)
+			txt("7 日发薪   /   "+run.pressure().label,dialog_x+33,top+65,22,RED)
 			rule(top+101)
 			for i in 7:
 				var index=history_page*7+i
@@ -133,10 +146,10 @@ func auxiliary():
 				["移动","点击建筑自动前往，或用 WASD、方向键移动，E 互动。"],
 				["操作","数字键选择地点，Tab 选按钮，回车确认，Esc 返回。"],
 				["入职","16:00 前面试，11:00 前打卡，20:00 前交付。"],
-				["晋升","工位攒绩效，书桌进修，会议桌复盘和申请晋升。"],
+				["晋升","达标 3 天解锁熟练交付。到会议桌复盘和申请晋升。"],
 				["作息","体力不足时去茶水间。心情低于 15 需要先放松。"],
-				["生活","手机接单可即时赚钱。7 日先发工资再扣房租和本息。"],
-				["风险","漏交扣 25 口碑，归零可再就业。逾期后有 9 天补缴。"],
+				["生活","O 看机会，B 查账。2、6 日还款，4 日付租，7 日发薪。"],
+				["风险","逾期可补缴 3 天（极限 2 天）。口碑归零会被辞退。"],
 				["目标","按 R 看技术路线，K 学技能，人物页查看晋升要求。"]]
 			for i in help.size():
 				txt(help[i][0],dialog_x+35,top+15+i*52,24,GREEN)
@@ -147,14 +160,14 @@ func auxiliary():
 			duo("music","音乐  "+("开" if music else "关"),"sound","音效  "+("开" if sound else "关"),top)
 			duo("full","切换全屏  F11","help","游戏指南",top+76)
 			if preview:
-				duo("preview_end","回到标题","preview","重试晋升",top+152)
+				duo("preview_end","回到标题","survival" if rent_demo else "preview","重试房租挑战" if rent_demo else "重试晋升",top+152)
 				duo("quit","退出游戏","close","继续体验",top+228)
 				txt("体验进度不写入存档。",768,top+338,22,BLUE,1)
 			else:
 				duo("save","立即存档","restart","重新开始",top+152)
 				duo("quit","保存并退出","close","继续游戏",top+228)
 				txt("行动后自动保存，下次启动继续本局。" if saved_ok else "自动保存失败，请检查磁盘空间。",768,top+338,22,BLUE if saved_ok else RED,1)
-			txt("晴湾市    v0.3.0    /    Godot 4.7",768,top+394,20,MUTE,1)
+			txt("晴湾市    v0.4.0    /    Godot 4.7",768,top+394,20,MUTE,1)
 		"restart":
 			dialog("重新开始","flag",300,620,false)
 			txt("新角色出发时会覆盖本局存档。确定重新开始？",768,top+32,24,INK,1)
@@ -163,9 +176,11 @@ func auxiliary():
 			var win=s.result=="win"
 			var title={"win":"逆袭成功 · 新晋合伙人","broke":"破产 · 暂别晴湾","fired":"辞退 · 职场失意"}[s.result]
 			if win and s.last_ending=="legend": title="逆袭成功 · 行业传奇"
+			if win and s.last_ending=="freedom": title="逆袭成功 · 财务自由"
 			dialog(title,"star" if win else "flag",447,726,false)
 			var line={"win":"你从实习生一路成长，终于有资格决定公司的未来。","broke":"宽限期已过，仍有欠款未补齐。下次可以多接兼职，或取回储蓄应急。","fired":"口碑已经归零。下次优先完成当日交付，也可以和同事复盘挽回口碑。"}[s.result]
 			if win and s.last_ending=="legend": line="从第一张工单到整座城市的数字服务，你设计的系统已成为晴湾的行业标杆。"
+			if win and s.last_ending=="freedom": line="房租到期了。你看了眼本月的利息和分红，放心地关掉了闹钟。接下来，工作由你自己挑。"
 			paragraph(line,dialog_x+35,top+16,655)
 			rule(top+103)
 			txt("第 %d 天    %s    达标 %d 天"%[s.day,run.title(),s.wages],768,top+151,24,INK,1)
@@ -187,7 +202,7 @@ func auxiliary():
 			if run.team_size(): benefit="团队扩充至 %d 人，每天自动协助交付。"%run.team_size()
 			elif run.expert(): benefit="攻坚额外交付 1 份，接单溢价 %d 元。"%(run.expert()*180)
 			elif run.studio(): benefit="晋升高级工程师，搬进海景研发中心！"
-			elif run.dev() and s.level==2: benefit="解锁进阶技术评审，项目奖金提高。"
+			elif s.level==2: benefit="解锁熟练交付与加急大单，打开今日机会查看。"
 			txt(benefit,768,top+319,23,BLUE,1)
 			if run.offer_active(): duo("close","收下新工牌","jobs","查看猎头邀请",top+392)
 			else: primary("close","收下新工牌",top+392,"case")

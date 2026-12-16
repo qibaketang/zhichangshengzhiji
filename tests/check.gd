@@ -16,7 +16,8 @@ func act(r,id):
 	r.perform(id,r.correct())
 	if r.s.pending>=0:
 		var event=r.event()
-		r.respond(0 if event[2][1]>=0 and r.s.energy>=20 else 1)
+		r.respond(0 if (event[2][1]>=0 and r.s.energy>=20) or event[3][1]+r.s.money<0 else 1)
+		check(r.s.pending<0,"resolve affordable event")
 	check(r.s.money>=0 and r.s.energy>=0 and r.s.energy<=100 and r.s.mood>=0 and r.s.mood<=100,"stat bounds")
 	check(r.s.hour<=22,"day bounds")
 func campaign(i,seed_value,path=""):
@@ -43,6 +44,7 @@ func campaign(i,seed_value,path=""):
 			act(r,"side")
 			act(r,"study")
 			act(r,"rest")
+		if r.weekday()==2 and r.pressure().level and r.salary_limit(): r.draw_salary()
 		r.settle()
 		s.unread=false
 		if s.result!="":break

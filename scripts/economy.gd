@@ -7,7 +7,8 @@ const PLANS = [
 	["极限",150,15000,1300,490,1650]]
 const ABILITIES = ["智力","情商","魅力","毅力","自律"]
 const PERKS = ["工作绩效 +2","复盘口碑 +2","兼职报酬 +30","工作少耗 2 体力","睡眠恢复 +5 体力"]
-const GRACE = 9
+const GRACE = 3
+const Accounts=preload("res://scripts/data/character.gd")
 var s:Dictionary
 var note := ""
 var notice := ""
@@ -45,18 +46,120 @@ func fits(hours:int,until:int=22) -> bool:
 
 func salary() -> int: return FIRMS[s.firm][2]+Professions.bump(s.level,s.job)+s.premium if s.firm>=0 else 0
 func bonus_today() -> int: return Professions.BONUS[s.level] if s.job=="dev" else 120+s.level*40
-func accrued() -> int: return s.base_pay+s.perf_pay
-func overdue() -> int: return s.arrears+s.unpaid_interest+s.late_principal
-func outstanding() -> int: return s.debt+s.unpaid_interest+s.arrears
-func homeless() -> bool: return s.arrears>0 and s.deadline_cash>0 and s.day>=s.deadline_cash-5
+func gross() -> int: return s.base_pay+s.perf_pay
+func accrued() -> int: return gross()-s.period.advance
+func overdue() -> int: return s.arrears+s.unpaid_interest+s.late_principal+s.misc_due
+func repayable() -> int: return s.debt+s.unpaid_interest+s.arrears+s.misc_due
+func outstanding() -> int: return repayable()+s.period.bridge
+func homeless() -> bool: return s.arrears>0 and s.rent_since>0 and s.day>=s.rent_since+2
 func expenses() -> int: return plan()[3]+plan()[4]
 func interest() -> int: return ceili(s.debt*0.02)
 func penalty_interest() -> int: return ceili(s.late_principal*0.05)
 func instalment() -> int:
 	return mini(s.debt-s.late_principal,maxi(0,plan()[5]-s.prepaid))
-func forecast() -> int:
-	return s.money+accrued()+yield_due()-expenses()-interest()-penalty_interest()-instalment()-overdue()
-func yield_due() -> int: return floori(mini(s.deposit,s.deposit_floor)*0.01)
+func deposit_yield() -> int: return floori(mini(s.deposit,s.deposit_floor)*0.01)
+func fund_yield() -> int: return floori(mini(s.fund,s.fund_floor)*0.02)
+func yield_due() -> int: return deposit_yield()+fund_yield()
+func reserve() -> int: return s.money+s.deposit
+func escrow() -> int: return s.contract.get("stake",0)
+func surplus() -> int:
+	# Purchases and withdrawals move principal between accounts. Only realized gains count.
+	return reserve()+s.cost_basis+escrow()-s.opening-s.period.opening_assets
+func freedom(passive:int) -> bool:
+	return not outstanding() and passive>=expenses() and s.surplus_streak>=6 and reserve()>=12*expenses()
+func check_freedom(passive:int):
+	if "freedom" in s.badges or not freedom(passive): return
+	s.last_ending="freedom"
+	s.won=true
+	s.result="win"
+	unlock("freedom","财务自由")
+func salary_limit() -> int:
+	if s.period.advance or weekday()==6: return 0
+	return mini(3000,floori(gross()*0.6))
+func draw_salary() -> bool:
+	var value=salary_limit()
+	if value<=0: return false
+	s.period.advance=value
+	cash(value)
+	log_item("预支工资 +%d 元"%value)
+	return true
+func borrow() -> bool:
+	if s.period.bridge or weekday()==6: return false
+	s.period.bridge=880
+	cash(800)
+	log_item("周转金 +800 元，7 日归还 880 元")
+	return true
+
+# Cumulative targets let a migrated game settle its old month once, without back-billing midweek.
+func scheduled(day:int) -> Array:
+	if s.legacy_cycle and day<7: return [0,0,0]
+	var rent=plan()[3] if day>=4 else 0
+	var food=int(plan()[4]*day/7.0)
+	var target=plan()[5] if day>=6 else (int(plan()[5]*0.6) if day>=2 else 0)
+	return [maxi(0,rent-s.period.rent),maxi(0,food-s.period.living),mini(s.debt-s.late_principal,maxi(0,target-s.prepaid))]
+
+func missed_job() -> bool: return not s.contract.is_empty() and s.contract.due<=s.day
+func chargeback(day:int) -> int:
+	if s.contract.is_empty(): return 0
+	return s.contract.advance if s.contract.due<=s.day+day-weekday()-1 else 0
+
+# Project only earned income. Future work, optional sales and new penalties are excluded.
+func schedule() -> Array:
+	var rows=[]
+	var prior=0
+	var balance=s.money-overdue()
+	var principal_paid=0
+	for d in range(weekday()+1,8):
+		var bills=scheduled(d)
+		var subtotal=bills[0]+bills[1]+bills[2]+chargeback(d)
+		var due=subtotal-prior
+		prior=subtotal
+		var pay=0
+		var fee=0
+		if d==7:
+			pay=accrued()+yield_due()
+			fee=ceili(maxi(0,s.debt-principal_paid)*0.02)
+			due+=fee+s.period.bridge
+		principal_paid=bills[2]
+		balance+=pay-due
+		rows.append({"d":d,"pay":pay,"cost":due,"left":balance,"fee":fee})
+	return rows
+func forecast() -> int: return schedule().back().left
+func pressure() -> Dictionary:
+	if overdue():
+		return {"level":3 if s.day>=s.deadline_cash-1 else 2,"label":"逾期 %d  ·  剩 %d 晚"%[overdue(),maxi(1,s.deadline_cash-s.day+1)]}
+	var rows=schedule()
+	for r in rows:
+		if r.left<0:
+			return {"level":2 if r.d<=weekday()+2 else 1,"label":"%d 日缺口  ¥ %d"%[r.d,-r.left]}
+	var tonight=rows[0]
+	return {"level":0,"label":"今晚扣款  ¥ %d"%tonight.cost}
+
+func fund_buy(amount:int) -> bool:
+	if amount<=0 or amount>s.money: return false
+	s.fund+=amount
+	s.cost_basis+=amount
+	cash(-amount)
+	log_item("申购晴湾成长基金 -%d 元"%amount)
+	return true
+func fund_exit() -> bool:
+	if s.fund<=0: return false
+	cash(s.fund)
+	log_item("赎回基金 +%d 元，累计盈亏 %+d"%( [s.fund,s.fund-s.cost_basis] ))
+	s.fund=0
+	s.fund_floor=0
+	s.cost_basis=0
+	return true
+func fund_close():
+	var rng=RandomNumberGenerator.new()
+	rng.seed=s.seed*997+s.day*37
+	var pct=[-18,-9,-5,2,5,8,12,16][rng.randi_range(0,7)]
+	s.fund_change=roundi(s.fund*pct/100.0)
+	if s.fund>0:
+		s.fund+=s.fund_change
+		s.fund_floor=mini(s.fund_floor,s.fund)
+		s.period.fund_delta+=s.fund_change
+		log_item("基金净值变化 %+d 元"%s.fund_change)
 
 func transfer(amount:int):
 	if amount>s.money or -amount>s.deposit or amount==0: return
@@ -65,29 +168,29 @@ func transfer(amount:int):
 	s.deposit_floor=mini(s.deposit,s.deposit_floor)
 	log_item(("转入储蓄 " if amount>0 else "取回储蓄 ")+str(absi(amount))+" 元")
 
-# Repay overdue bills first. Overdue principal is part of debt, never a second loan.
+
 func repay(amount:int):
-	var budget=mini(amount,s.money)
+	var budget=mini(amount,mini(s.money,repayable()))
 	if budget<=0: return
 	var before=s.debt
-	var rent=mini(budget,s.arrears)
-	s.arrears-=rent
-	budget-=rent
-	var fee=mini(budget,s.unpaid_interest)
-	s.unpaid_interest-=fee
-	budget-=fee
-	var principal=mini(budget,s.debt)
-	s.prepaid+=maxi(0,principal-s.late_principal)
-	s.late_principal=maxi(0,s.late_principal-principal)
-	s.debt-=principal
-	var total=rent+fee+principal
-	cash(-total)
-	if rent+fee>0: log_item("补缴账单与利息  -%d 元"%(rent+fee))
-	if principal>0: log_item("归还本金  -%d 元"%principal)
+	var remaining=budget
+	for key in ["arrears","misc_due","unpaid_interest"]:
+		var value=mini(remaining,s[key])
+		s[key]-=value
+		remaining-=value
+	if not s.arrears: s.rent_since=0
+	var extra=maxi(0,remaining-s.late_principal)
+	s.prepaid+=extra
+	s.period.early+=extra
+	s.late_principal=maxi(0,s.late_principal-remaining)
+	s.debt-=remaining
+	s.period.paid+=budget
+	cash(-budget)
+	if budget>remaining: log_item("生活账单及其他 -%d 元"%(budget-remaining))
+	if remaining>0: log_item("归还本金 -%d 元"%remaining)
 	if not overdue(): s.deadline_cash=0
-	if before and not s.debt:
-		unlock("free","还清创业债务")
-	note="已支付 %d 元  ·  剩余本金 %d 元"%[total,s.debt]
+	if before and not s.debt: unlock("free","还清创业债务")
+	note="已支付 %d 元  ·  剩余本金 %d 元"%[budget,s.debt]
 
 func unlock(key:String,label:String):
 	if key in s.badges: return
@@ -95,38 +198,79 @@ func unlock(key:String,label:String):
 	s.points+=1
 	log_item(label+" · 能力点 +1")
 
+
 func settle_month():
-	if weekday()!=6 or s.closed>=month(): return
-	var rent=plan()[3]
-	var living=plan()[4]
-	var fee=interest()
-	var late=penalty_interest()
-	var principal=instalment()
-	var dividend=yield_due()
-	var previous=overdue()
-	var income=accrued()+dividend
-	var amount=expenses()+fee+late+principal
-	var paid=mini(s.money+income,amount+previous)
-	var pay=s.base_pay
-	var performance=s.perf_pay
-	s.closed=month()
-	cash(income)
-	log_item("月薪 +%d  绩效 +%d  利息 +%d"%[pay,performance,dividend])
-	# Preserve all demands separately until the available cash has been allocated.
-	s.arrears+=expenses()
-	s.unpaid_interest+=fee+late
-	s.late_principal+=principal
+	if weekday()==6: settle_bills()
+
+func settle_bills():
+	if s.billed_day>=s.day or s.closed>=month(): return
+	s.billed_day=s.day
+	var day=weekday()+1
+	var payday=day==7
+	var p=s.period
+	var bill=scheduled(day)
+	var fee=interest() if payday else 0
+	var dividend=yield_due() if payday else 0
+	var charge=chargeback(day)
+	var missed=missed_job()
+	var forfeited=escrow() if missed else 0
+	fund_close()
+	if payday:
+		cash(accrued()+dividend)
+		log_item("发薪 +%d 元，被动收入 +%d 元"%[accrued(),dividend])
+		s.misc_due+=p.bridge
+		s.unpaid_interest+=fee
+	if missed:
+		s.contract={}
+		s.misc_due+=charge
+		p.chargebacks+=charge
+		s.contacts[2]=maxi(0,s.contacts[2]-1)
+		s.rep=maxi(0,s.rep-10)
+		log_item("大单逾期 · 损失垫款 %d，口碑 -10"%forfeited if forfeited else "委托超时 · 退回预付款 %d，口碑 -10"%charge)
+	if bill[0] and s.arrears==0: s.rent_since=s.day
+	s.arrears+=bill[0]
+	s.misc_due+=bill[1]
+	s.late_principal+=bill[2]
+	s.prepaid+=bill[2]
+	p.rent+=bill[0]
+	p.living+=bill[1]
+	p.principal+=bill[2]
+	var paid=mini(s.money,overdue())
 	repay(paid)
-	if overdue()>0 and not s.deadline_cash: s.deadline_cash=s.day+GRACE
-	if not overdue() and pay: unlock("first_pay","首个按时结清的发薪日")
-	s.last={"month":month(),"pay":pay,"bonus":performance,"dividend":dividend,
-		"rent":rent,"living":living,"fee":fee,"penalty":late,"principal":principal,"previous":previous,
-		"paid":paid,"due":overdue(),"end":s.money,"net":s.money-s.opening,"deadline":s.deadline_cash,
-		"debt":s.debt,"deposit":s.deposit,"other":s.money-s.opening-income+paid}
+	# Only the newly missed instalment incurs a fee, once on the due date.
+	var late=ceili(mini(bill[2],s.late_principal)*0.05)
+	if late:
+		s.unpaid_interest+=late
+		p.late+=late
+		log_item("本期本金未足额 · 罚息 %d 元"%late)
+	if overdue()>0 and not s.deadline_cash: s.deadline_cash=s.day+(2 if s.mode==2 else GRACE)
+	s.day_log="昨晚实扣 %d 元    余额 %d 元"%[paid,s.money]
+	if charge: s.day_log="委托违约，退回 %d 元，口碑 -10"%charge
+	if forfeited: s.day_log="大单逾期，损失垫款 %d 元，口碑 -10"%forfeited
+	s.history.push_front({"day":s.day,"billed":bill[0]+bill[1]+bill[2]+fee+charge+late+(p.bridge if payday else 0),
+		"paid":paid,"due":overdue(),"salary":accrued() if payday else 0,"end":s.money})
+	if s.history.size()>14: s.history.pop_back()
+	if not payday: return
+	if not overdue() and gross(): unlock("first_pay","首个按时结清的发薪日")
+	s.closed=month()
+	var balance=surplus()
+	s.surplus_streak=s.surplus_streak+1 if balance>0 and not overdue() and not s.legacy_cycle else 0
+	s.last={"month":month(),"pay":s.base_pay,"bonus":s.perf_pay,"dividend":dividend,
+		"rent":p.rent,"living":p.living,"fee":fee,"penalty":p.late,"principal":p.principal+p.early,
+		"paid":p.paid,"due":overdue(),"end":s.money,"net":s.money-s.opening,"deadline":s.deadline_cash,
+		"debt":s.debt,"deposit":s.deposit,"other":s.money-s.opening-gross()-dividend+p.paid,
+		"received":accrued(),"advance":p.advance,"bridge":p.bridge,"previous":p.start_due,
+		"chargebacks":p.chargebacks,"fund_delta":p.fund_delta,"surplus":balance,"streak":s.surplus_streak}
+	s.fund_floor=s.fund
 	s.deposit_floor=s.deposit
 	s.opening=s.money
 	s.base_pay=0
 	s.perf_pay=0
 	s.prepaid=0
+	s.period=Accounts.period()
+	s.period.start_due=overdue()
+	s.period.opening_assets=s.deposit+s.cost_basis+escrow()
+	check_freedom(dividend)
+	s.legacy_cycle=false
 	s.unread=true
 	log_item("月结 · "+("尚欠 %d 元"%overdue() if overdue() else "按期结清"))

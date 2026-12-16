@@ -1,4 +1,4 @@
-extends "res://scripts/services.gd"
+extends "res://scripts/life_ui.gd"
 
 const Tracks=Career.Professions
 const Circuit=preload("res://scripts/link_board.gd")
