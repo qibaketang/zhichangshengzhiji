@@ -19,8 +19,8 @@ func configure(mode:int):
 func load_state(source:Dictionary) -> bool:
 	var state=source.duplicate(true)
 	var version=state.get("version",0)
-	if version not in [1,2,3,4] or not state.has_all(["day","hour","zone","pos","firm","level","money","journal","pending","result","won"]): return false
-	if state.zone not in ["town","office","home","harbor"] or state.firm not in [-1,0,1,2] or state.level not in range(8 if version>=3 else 5): return false
+	if version not in [1,2,3,4,5] or not state.has_all(["day","hour","zone","pos","firm","level","money","journal","pending","result","won"]): return false
+	if state.zone not in ["town","office","home","harbor","lane","park"] or state.firm not in [-1,0,1,2] or state.level not in range(8 if version>=3 else 5): return false
 	if state.pending not in range(-1,EVENTS.size()) or (state.firm<0 and state.zone=="office"): return false
 	if state.result not in ["","broke","fired","win"] or not state.pos is Vector2: return false
 	if version==1:
@@ -64,7 +64,12 @@ func load_state(source:Dictionary) -> bool:
 		if not valid_track(state.level,state.track): return false
 	elif state.level>4 or state.track!="": return false
 	if not state.headhunt is Dictionary or (state.headhunt and (state.headhunt.get("company") not in COMPANY_IDS or not state.headhunt.has("until"))): return false
-	state.version=4
+	if version<5: City.migrate(state)
+	if not state.pos.is_finite(): return false
+	if City.street(state):
+		var district=City.district(state)
+		state.pos=Vector2(clampf(state.pos.x,City.MARGIN,City.WIDTH[district]-City.MARGIN),City.FEET[district])
+	state.version=5
 	if not state.period is Dictionary or not state.period.has_all(Character.period().keys()) or not state.contacts is Array or state.contacts.size()!=3: return false
 	if not state.contract is Dictionary or not state.history is Array or not state.activities is Array: return false
 	if state.contract and not state.contract.has_all(["due","balance","advance","title"]): return false
@@ -93,6 +98,7 @@ func punch():
 func dismiss():
 	if s.firm<0: return
 	if s.deadline: close_project()
+	if s.zone=="office": City.doorstep(s,City.FIRM+s.firm)
 	remember_role()
 	s.firm=-1
 	s.company=""
@@ -103,8 +109,6 @@ func dismiss():
 	s.clocked=false
 	s.trial=false
 	s.dismissed+=1
-	s.zone="town"
-	s.pos=Vector2(768,631)
 	note="已被辞退，已赚工资保留。可重新求职。"
 	log_item(note)
 
@@ -354,8 +358,7 @@ func settle():
 	notice=""
 	for k in ["paid","team","studied","nap","side","event_today","challenge","reviewed","support","clocked","attended","sprint","patch","shifted","trained","handover","team_help"]: s[k]=false
 	for k in ["done","income","expense","challenge_score"]: s[k]=0
-	s.zone="town"
-	s.pos=Vector2(768,631)
+	City.doorstep(s,City.COURT if homeless() else City.HOME)
 
 # A contract occupies three working days and may span a weekend.
 func project_name() -> String:

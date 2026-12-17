@@ -179,7 +179,7 @@ func hud():
 	icon("gear",1479,55,3)
 	if not on: return
 	button("today","今日机会  O",22,150,201,53,GOLD,"flag")
-	button("harbor","海湾街",236,150,167,53,PAPER,"pin")
+	button("map","乘车  M",236,150,167,53,PAPER,"bus")
 	var risk=run.pressure()
 	var warn=hit("bank",1154,150,275,53)
 	box(1154,150,275,53,[GREEN,Color("aa611d"),RED,Color("94214d")][risk.level],warn)

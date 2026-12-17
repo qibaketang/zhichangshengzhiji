@@ -21,6 +21,41 @@ const HEAD = [
 ".....ksppppccppppsk.....",
 "......kkssppppsskk......",
 "........kksssskk........"]
+# Right-facing outdoor walk. Mirror the complete pose for westbound travel.
+const SIDE=[
+"..........kk....k.......",
+".......kkkkbbkkkbkk.....",
+".....kkbhhhbbbbbbbk.....",
+"....kbbhhnnnnhbbbbbk....",
+"...kbbhnhhhhhhhbbbbkk...",
+"...kbhhhbbbbbbhhbbbbbk..",
+"..kbhbbbccccbbbbbcbbk...",
+"..kbbbccccccbbbcccbk....",
+"..kbccccbcccscccsck.....",
+"...kcccbcccpsccppck.....",
+"...kccccccpspcppppk.....",
+"...kccccccpspppccpk.....",
+"...kcccssspppppttpk.....",
+"....kcsptpsppppkkpk.....",
+"....kcspppsppppkwppk....",
+".....kcssspppppkkppk....",
+".....kccssppppprrpk.....",
+"......kkksspppppcck.....",
+"........kksspppppk......",
+".........kksssskk......."]
+const SIDE_BODY=[
+"........kkdwwkk.........",
+".......kdwwwwwfk........",
+"......kmmwwwwwdfk.......",
+"......kdwwdddwydk.......",
+"......kdwdwwwkydk.......",
+"......kddwdddkydk.......",
+"......kmkyyydkddk.......",
+"......kkyyyydkkdk.......",
+"......kyooodkkkkk.......",
+"......koyyyokvvek.......",
+"......koyyyokveek.......",
+"......kkkkkkkeekk......."]
 const BACK=[
 "..kcccbcccccccccbccck...",
 "..kcccccbccbccbccccck...",
@@ -53,8 +88,8 @@ const PALETTE={
 	"d":"acd1e5","m":"6285ac","f":"1d66b4","v":"3e4768","e":"242843",
 	"o":"a75037","y":"f0a347"}
 var cache={}
-func person(index:int, back:bool, step:int, blink:bool, level:int=0) -> Texture2D:
-	var key=[index,back,step,blink,level]
+func person(index:int, back:bool, step:int, blink:bool, level:int=0, side:bool=false) -> Texture2D:
+	var key=[index,back,step,blink,level,side]
 	if cache.has(key): return cache[key]
 	var pal=PALETTE.duplicate()
 	if index in [0,4]:
@@ -77,6 +112,10 @@ func person(index:int, back:bool, step:int, blink:bool, level:int=0) -> Texture2
 		for j in [13,14,15]:
 			rows[j]=rows[j].substr(0,7)+("ccppppppcc" if j==15 else "pppppppppp")+rows[j].substr(17)
 	rows.append_array(BODY)
+	if side:
+		rows=SIDE.duplicate()
+		rows.append_array(SIDE_BODY)
+		if blink: rows[14]="....kcspppsppppccppk...."
 	var im=Image.create(26,37,false,Image.FORMAT_RGBA8)
 	if index in [1,4]:
 		# Long hair behind the shoulders.
@@ -100,19 +139,35 @@ func person(index:int, back:bool, step:int, blink:bool, level:int=0) -> Texture2
 			var ix=x+1
 			var iy=y
 			if back and y>=20 and y<=26 and x>=8 and x<=15: code="d" if y==26 else "w"
-			if y>28 and step!=0:
+			if y>28 and step!=0 and not side:
 				var lift=(x<12)==(step>0)
 				if lift and y>30: iy-=2
 				if y>31: ix+=-1 if x<12 else 1
 			im.set_pixel(ix,iy,Color(pal[code]))
-	if index==2 and not back:
+	if side:
+		for leg in [-1,1]:
+			var stride=leg*step
+			var base=13+leg*2
+			var foot=base+stride*4
+			for line in 4:
+				var a=base+roundi(stride*line*1.25)
+				im.fill_rect(Rect2i(a-2,30+line,5,1),Color(pal.k))
+				im.fill_rect(Rect2i(a-1,30+line,3,1),Color(pal.v if leg==1 else pal.e))
+			var sole=33-(1 if stride<0 else 0)
+			im.fill_rect(Rect2i(foot-2,sole,7,3),Color(pal.k))
+			im.fill_rect(Rect2i(foot-1,sole,4,2),Color(pal.v))
+		var hand=13-3*step
+		im.fill_rect(Rect2i(hand-2,25,5,4),Color(pal.k))
+		im.fill_rect(Rect2i(hand-1,25,3,3),Color(pal.p))
+		if index==2: im.fill_rect(Rect2i(15,12,7,1),Color(pal.k))
+	if index==2 and not back and not side:
 		for x in [6,14]:
 			im.fill_rect(Rect2i(x,12,6,1),Color(pal.k))
 			im.fill_rect(Rect2i(x,16,6,1),Color(pal.k))
 			im.fill_rect(Rect2i(x,13,1,3),Color(pal.k))
 			im.fill_rect(Rect2i(x+5,13,1,3),Color(pal.k))
 		im.fill_rect(Rect2i(12,13,2,1),Color(pal.k))
-	if index in [0,4] and level>=2 and not back:
+	if index in [0,4] and level>=2 and not back and not side:
 		im.fill_rect(Rect2i(11,20,4,1),Color("fff5e7"))
 		im.fill_rect(Rect2i(10,21,2,2),Color("fff5e7"))
 		im.fill_rect(Rect2i(14,21,2,2),Color("fff5e7"))
@@ -140,6 +195,7 @@ const ICONS={
 "star":["......k......",".....klk.....",".....kyk.....","....klyyk....","kkkklyyyykkkk","klyyyyyyyyydk",".klyyyyyyydk.","..klyyyyydk..","...kyyyyydk..","..klyyyyydk..","..kyydkdyydk.","..kykk.kkyk..","..kk.....kk.."],
 "arrow":["kkkkkkkkkkkkk","klllllllllllk",".kyyyyyyyyyk.","..kyyyyyyyk..","...kyyyyydk..","....kyyydk...",".....kydk....","......k......"],
 "flag":[".kk...........",".kykkkkk...kk.",".kkrrrrrkkkrk.",".kkrlrrrrrrrk.",".kkrlrrrrrrak.",".kkrrrrrraaak.",".kkrrrkkrrrak.",".kkkkk..kkkkk.",".kwk..........",".kwk..........",".kwk..........",".kwk..........","kkkkk........."],
+"bus":["..kkkkkkkkkkkkkkkk....",".kyyyyyyyyyyyyyyyykk..","kyyyyyyyyyyyyyyyyyyyk.","kykkkkkkkkkkkkkkkkkyk.","kykwbbkbbbkbbkbbbbkyk.","kykbbbkbbbkbbkbbbbbkyk","kykgggkgggkggkgggggkyk","kykkkkkkkkkkkkkkkkkkyk","kyyyyyyyyyyyyyyyyyyyyk","krdddddddddddddddddwlk","kyykkkkkyyyyyykkkkkyyk",".kkkgggkkkkkkkkgggkkk.","...kgwgk......kgwgk...","....kkk........kkk...."],
 "pin":["....kkkk....","..kkrrrrkk..",".krlrrrrrrk.",".krrkkkkrrk.","krrkwwwwkrrk","krrkwwwwkrrk",".krkwwwwkrk.",".krrkkkkrrk.","..krrrrrrk..","...krrrrk...","....krrk....",".....kk....."]
 }
 func icon(id:String) -> Texture2D:

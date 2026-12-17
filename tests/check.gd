@@ -128,8 +128,9 @@ func start():
 	game.activate("close")
 	game.testing=false
 	game.sound=false
-	game.activate("go1")
-	for t in 100: game._process(1.0/60)
+	game.open_map(3)
+	game.activate("walk_route")
+	for t in 465: game._process(1.0/60)
 	check(game.panel=="offer" and game.selected==1,"auto navigation")
 	game.activate("interview")
 	game.activate("reply1")
@@ -162,8 +163,9 @@ func start():
 	game.activate("go3")
 	for t in 120: game._process(1.0/60)
 	check(game.s.zone=="town","exit")
-	game.activate("go4")
-	for t in 180: game._process(1.0/60)
+	game.open_map(0)
+	game.activate("walk_route")
+	for t in 462: game._process(1.0/60)
 	check(game.s.zone=="home","enter apartment")
 	game.activate("go2")
 	for t in 180: game._process(1.0/60)

@@ -1,6 +1,6 @@
 extends "res://scripts/front.gd"
 
-var save_path = "user://comeback.save"
+var save_path = "user://streetlife.save"
 var testing=false
 var bgm=AudioStreamPlayer.new()
 var fx=AudioStreamPlayer.new()
@@ -28,6 +28,7 @@ func _ready():
 		bgm.volume_db=-11
 		if music and not testing and DisplayServer.get_name()!="headless": bgm.play()
 	show_panel("title")
+	if not testing and "--stroll" in OS.get_cmdline_user_args(): preview_street()
 	get_tree().auto_accept_quit=false
 
 func _exit_tree():
@@ -62,7 +63,7 @@ func restore():
 		locked=true
 		var data=read_file(path)
 		if not data: continue
-		if not data.state.get("version",0) is int or data.state.get("version",0)>4: return
+		if not data.state.get("version",0) is int or data.state.get("version",0)>5: return
 		if not run.load_state(data.state): continue
 		locked=false
 		from_backup=path!=save_path
@@ -73,9 +74,9 @@ func restore():
 		if data.get("full",false): get_window().mode=Window.MODE_FULLSCREEN
 		return
 	if not locked:
-		for path in ["user://career_paths.save","user://career_paths.save.bak","user://first_month.save","user://first_month.save.bak","user://harbor.save","user://harbor.save.bak"]:
+		for path in ["user://comeback.save","user://comeback.save.bak","user://career_paths.save","user://career_paths.save.bak","user://first_month.save","user://first_month.save.bak","user://harbor.save","user://harbor.save.bak"]:
 			var old=read_file(path)
-			if old and old.state.get("version") in [1,2,3] and Career.new().load_state(old.state):
+			if old and old.state.get("version") in [1,2,3,4] and Career.new().load_state(old.state):
 				legacy=old.state
 				break
 
@@ -99,6 +100,7 @@ func persist():
 func show_panel(id:String):
 	field.visible=id=="creator"
 	panel=id
+	route_stop=-1
 	auto_walk=false
 	walking=false
 	focus=-1
@@ -122,29 +124,77 @@ func visit(zone,p):
 	fade=0.22
 	facing_up=false
 	persist()
+func open_map(stop:int=-1,signed:bool=false):
+	boarding=signed
+	if stop<0:
+		if s.firm>=0 and run.due() and s.zone!="office": stop=City.FIRM+s.firm
+		else: stop=City.MARKET if s.zone!="harbor" else City.HOME
+	destination=stop
+	show_panel("map")
+
+func at_stop(stop:int):
+	if stop<0 or stop>=City.STOPS.size(): return
+	City.doorstep(s,stop)
+	show_panel("")
+	persist()
+	enter_place(City.LOCAL[City.district(s)].find(stop))
+
+func travel(bus:bool):
+	if panel!="map": return
+	var q=City.quote(s,destination)
+	var from=City.district(s)
+	var start_x=City.road_x(s)
+	if bus:
+		if not q.ride_ok: return
+		bus_cost=q.fare
+		bus_minutes=q.ride
+		ride_from=from
+		bus_east=City.along(from,start_x)<City.along(City.STOPS[destination][2],City.STOPS[destination][3])
+		run.cash(-bus_cost)
+		run.spend_minutes(bus_minutes)
+		run.log_item("快线前往"+City.STOPS[destination][0]+"  -%d 元  %d 分钟"%[bus_cost,bus_minutes])
+		bus_clock=0
+		# Commit arrival and fare together. Quitting during the ride cannot charge twice.
+		City.doorstep(s,destination)
+		persist()
+		show_panel("bus")
+	elif q.walk_ok:
+		if q.near:
+			at_stop(destination)
+			return
+		s.zone=City.ZONES[from]
+		s.pos=Vector2(start_x,City.FEET[from])
+		show_panel("")
+		walk_street(destination)
+
 func enter_place(i):
-	match s.zone:
-		"town":
-			if i<3:
-				selected=i
-				chosen_job="dev" if run.dev() else Career.JOB_IDS[i]
-				dev_jobs=chosen_job=="dev"
-				if s.firm==i: visit("office",Vector2(768,665))
-				else: show_panel("offer")
-			elif i==3: show_panel("cafe")
-			elif i==4:
+	if i==STATION_ID and City.at_station(s):
+		open_map()
+		return
+	if i<0 or i>=spots().size(): return
+	if City.street(s):
+		var stop=spots()[i]
+		match stop:
+			City.HOME:
 				if run.homeless(): show_panel("blocked")
 				else: visit("home",Vector2(768,665))
-			elif i==5: visit("harbor",Vector2(768,665))
-		"harbor":
-			if i==4: visit("town",TOWN[5][3])
-			else: show_panel(["court","delivery","market","books"][i])
-		"office":
-			if i==3: visit("town",TOWN[s.firm][3])
-			else: show_panel(["work","meeting","lounge"][i])
-		"home":
-			if i==3: visit("town",TOWN[4][3])
-			else: show_panel(["desk","sofa","sleep"][i])
+			City.CAFE: show_panel("cafe")
+			City.COURT: show_panel("court")
+			City.DELIVERY: show_panel("delivery")
+			City.MARKET: show_panel("market")
+			City.BOOKS: show_panel("books")
+			_:
+				selected=stop-City.FIRM
+				chosen_job="dev" if run.dev() else Career.JOB_IDS[selected]
+				dev_jobs=chosen_job=="dev"
+				if s.firm==selected: visit("office",Vector2(768,665))
+				else: show_panel("offer")
+	elif i==3:
+		var stop=City.HOME if s.zone=="home" else City.FIRM+s.firm
+		City.doorstep(s,stop)
+		visit(s.zone,s.pos)
+	elif s.zone=="office": show_panel(["work","meeting","lounge"][i])
+	else: show_panel(["desk","sofa","sleep"][i])
 
 func select_goal():
 	if run.overdue() and not panel:
@@ -153,14 +203,10 @@ func select_goal():
 	if s.firm<0: show_panel("jobs")
 	elif run.weekend() and panel in ["","today"]: show_panel("sidejob")
 	elif s.zone=="office":
-		var meeting=panel in ["profile","roadmap"] or (run.qualifies() and not s.reviewed and s.clocked)
+		var meeting=panel in ["profile","roadmap"] or (run.qualifies() and not s.reviewed)
 		show_panel("")
 		walk_to(1 if meeting else 0)
-	else:
-		if s.zone=="home": visit("town",TOWN[4][3])
-		elif s.zone=="harbor": visit("town",TOWN[5][3])
-		show_panel("")
-		walk_to(s.firm)
+	else: open_map(City.FIRM+s.firm)
 
 func resolve_action(id,choice=-1):
 	if run.reason(id)!="": return
@@ -191,7 +237,24 @@ func allocate(state:Dictionary,i:int,amount:int):
 	state.points-=amount
 	state.abilities[i]+=amount
 
+func preview_street():
+	if not preview: stored_run=run
+	preview=true
+	started=true
+	rent_demo=false
+	stroll=true
+	run=Career.new(12)
+	s=run.s
+	s.hour=15
+	s.minute=15.0
+	s.pos.x=825
+	last_points=s.points
+	reward_time=0
+	show_panel("")
+	notify_user("按 A / D 沿街走    Shift 跑步    M 查看地图")
+
 func preview_rent():
+	stroll=false
 	rent_demo=true
 	if not preview: stored_run=run
 	preview=true
@@ -202,7 +265,7 @@ func preview_rent():
 	s.merge({"day":4,"hour":16,"speed":0,"money":420,"energy":52,"debt":4400,
 		"paid":true,"done":run.target(),"attended":true,"clocked":true,"trial":false,
 		"prepaid":600,"billed_day":3,"wages":2,"base_pay":1460,"perf_pay":240,
-		"zone":"harbor","pos":Vector2(770,616),"badges":["trial"]},true)
+		"zone":"harbor","pos":City.position(City.MARKET),"badges":["trial"]},true)
 	s.period.merge({"living":150,"principal":600,"paid":750},true)
 	s.journal.clear()
 	run.log_item("房租挑战 · 今晚要付 1,050 元，手头只有 420 元")
@@ -211,6 +274,7 @@ func preview_rent():
 	show_panel("today")
 
 func preview_branch():
+	stroll=false
 	rent_demo=false
 	if not preview: stored_run=run
 	preview=true
@@ -241,12 +305,14 @@ func front_action(id:String) -> bool:
 		return true
 	match id:
 		"preview": preview_branch()
+		"stroll": preview_street()
 		"survival": preview_rent()
 		"preview_end":
 			if not preview: return true
 			run=stored_run
 			s=run.s
 			preview=false
+			stroll=false
 			rent_demo=false
 			started=false
 			reward_time=0
@@ -303,10 +369,17 @@ func finish_ticket():
 	resolve_action("quiz",0)
 
 func sign_offer():
+	var was_inside=s.zone=="office"
+	var last_stop=City.FIRM+s.firm
 	if run.join_company(selected,chosen_job):
-		visit("office",Vector2(768,663))
+		if was_inside: City.doorstep(s,last_stop)
 		play("bonus")
-		notify_user(run.note)
+		if City.quote(s,City.FIRM+selected).near:
+			visit("office",Vector2(768,663))
+			notify_user(run.note)
+		else:
+			open_map(City.FIRM+selected,true)
+			persist()
 	else: show_panel("jobs")
 
 func career_action(id:String) -> bool:
@@ -384,20 +457,9 @@ func handle_app(id:String) -> bool:
 			show_panel("rejected")
 			play("bad")
 		return true
-	if id.begins_with("travel"):
-		var i=id.right(1).to_int()
-		var dests=["office","town","home","town","harbor"]
-		if s.money<10 or s.hour*60+int(s.minute)+15>1320: return true
-		if (i==0 and s.firm<0) or (i==2 and run.homeless()): return true
-		run.cash(-10)
-		s.minute+=15
-		if s.minute>=60:
-			s.minute-=60
-			s.hour+=1
-		run.log_item("快线车费 -10 元")
-		visit(dests[i],Vector2(768,665) if i!=1 else TOWN[3][3])
-		if s.hour>=22: required_panel()
-		elif i==1: show_panel("cafe")
+	if id.begins_with("stop_") and panel=="map":
+		destination=id.substr(5).to_int()
+		boarding=false
 		return true
 	if id.begins_with("sell"):
 		var item=Career.UPGRADES[id.right(1).to_int()]
@@ -422,7 +484,7 @@ func handle_app(id:String) -> bool:
 		else: next_ticket()
 		return true
 	match id:
-		"goals","phone","bank","map","bag","ability","interview","sidejob","month","savings": show_panel(id)
+		"goals","phone","bank","bag","ability","interview","sidejob","month","savings": show_panel(id)
 		"punch":
 			run.punch()
 			if s.firm<0:
@@ -478,12 +540,16 @@ func life_click(id:String) -> bool:
 		return true
 	match id:
 		"today","fund","freedom","finance","nights","court","books","delivery","market": show_panel(id)
-		"harbor":
-			if s.zone=="town":
-				show_panel("")
-				walk_to(5)
-			elif s.zone=="harbor": show_panel("")
-			else: visit("harbor",Vector2(768,665))
+		"map": open_map()
+		"harbor": open_map(City.MARKET)
+		"cafe_route": open_map(City.CAFE)
+		"station":
+			var i=City.district(s)
+			street_target(i,City.BUS_POLE[i],STATION)
+		"east","west": next_street(1 if id=="east" else -1)
+		"walk_route","ride_route": travel(id=="ride_route")
+		"arrive":
+			if panel=="bus": at_stop(destination)
 		"accept_offer":
 			var a=run.activity(offer_id)
 			var paid_stake=run.escrow()
@@ -548,7 +614,8 @@ func activate(id:String):
 		return
 	match id:
 		"interact":
-			if nearby()>=0: enter_place(nearby())
+			if City.at_station(s): open_map()
+			elif nearby()>=0: enter_place(nearby())
 			else: notify_user("走近地点按 E 互动，或直接点击建筑")
 		"close","next": required_panel()
 		"mission": select_goal()
@@ -617,12 +684,16 @@ func _input(event):
 		if field.has_focus():
 			if k==KEY_ESCAPE: field.release_focus()
 			return
+		if panel=="bus":
+			if k in [KEY_ESCAPE,KEY_ENTER,KEY_SPACE,KEY_E]: activate("arrive")
+			return
 		if k==KEY_F11:
 			activate("full")
 		elif k==KEY_ESCAPE:
 			if panel in ["title","working","sprint","circuit"]: return
 			elif panel=="month": activate("read")
 			elif panel in ["creator","story"]: activate("title")
+			elif panel=="" and auto_walk: show_panel("")
 			elif panel=="": activate("settings")
 			elif panel=="restart": activate("cancel")
 			elif panel not in ["ending","event"]: activate("close")
@@ -643,7 +714,7 @@ func _input(event):
 				KEY_H: activate("help")
 				KEY_N: activate("sleep")
 				_:
-					if k>=KEY_1 and k<=KEY_6: walk_to(k-KEY_1)
+					if k>=KEY_1 and k<=KEY_4: walk_to(k-KEY_1)
 		elif not hits.is_empty():
 			pointer=Vector2(-100,-100)
 			if k in [KEY_TAB,KEY_RIGHT,KEY_DOWN,KEY_LEFT,KEY_UP]:
@@ -669,7 +740,10 @@ func _process(delta):
 		reward_amount=s.points-last_points
 	last_points=s.points if started else -1
 	reward_time=maxf(0,reward_time-delta)
-	if panel=="working":
+	if panel=="bus":
+		bus_clock+=delta
+		if bus_clock>=1.2: at_stop(destination)
+	elif panel=="working":
 		work_elapsed+=delta
 		if work_elapsed>=1.4: resolve_action("regular")
 	elif panel=="circuit":
@@ -679,18 +753,19 @@ func _process(delta):
 		timer-=delta
 		if timer<=0: finish_ticket()
 	elif panel=="":
-		run.advance(delta)
+		tick(minf(delta,0.12))
 		if s.hour>=22:
+			arrived=-1
 			required_panel()
 			persist()
 			return
-		tick(delta)
 		if walking:
 			dirty=true
 			save_timer=1.0
 		if arrived>=0:
 			var a=arrived
 			arrived=-1
+			if City.street(s): persist()
 			play()
 			enter_place(a)
 		if dirty and save_timer>0:

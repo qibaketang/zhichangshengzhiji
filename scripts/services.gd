@@ -48,13 +48,8 @@ func services():
 			ability_rows(s,dialog_x+65,top+85,false)
 			txt("每升一级获得 2 点，每项上限 6 点。",768,top+418,21,BLUE,1)
 			primary("profile","返回人物",top+444)
-		"map":
-			dialog("晴湾出行   /   城区快线","pin",656,719)
-			var places=["公司","咖啡馆","公寓","中央广场","海湾街"]
-			for i in 5:
-				var block=(i==0 and s.firm<0) or (i==2 and run.homeless())
-				row("travel"+str(i),places[i],"尚未入职" if i==0 and block else ("需先补缴房租" if block else ("15 分钟   车费 10 元" if s.money>=10 else "现金不足，仍可步行")),top+i*90,["case","cup","home","flag","pin"][i],LIGHT,block or s.money<10 or s.hour*60+int(s.minute)+15>1320)
-			txt("免费步行可直接点击街区建筑。",768,top+492,22,BLUE,1)
+		"map": city_map()
+		"bus": bus_panel()
 		"bag":
 			dialog("我的背包   /   生活用品","case",518,742)
 			for i in 3:
@@ -65,7 +60,7 @@ func services():
 			primary("shop","前往商店",top+330,"coin")
 		"sidejob":
 			dialog("兼职大厅   /   即时结算","coin",586,770)
-			action_row("side",top,"cup")
+			row("cafe_route","咖啡馆顶班","在梧桐里上班   ·   前往咖啡馆   ·   报酬 %d 元"%(-run.action("side")[2]),top,"cup",LIGHT,s.side)
 			action_row("freelance",top+99,"case")
 			var a=run.activity("consult")
 			var why=run.unavailable(a)

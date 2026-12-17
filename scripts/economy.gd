@@ -1,6 +1,7 @@
 extends "res://scripts/content.gd"
 
 # Opening cash, principal, housing, living costs, principal instalment.
+const City=preload("res://scripts/data/city.gd")
 const PLANS = [
 	["普通",850,5000,1000,350,1000],
 	["困难",450,9000,1150,420,1350],
@@ -33,7 +34,9 @@ func date_label() -> String:
 func time_label() -> String: return "%02d:%02d"%[s.hour,int(s.minute)]
 func advance(real_seconds:float):
 	if s.hour>=22 or s.result or s.pending>=0: return
-	s.minute+=real_seconds*2.0*s.speed
+	spend_minutes(real_seconds*2.0*s.speed)
+func spend_minutes(minutes:float):
+	s.minute+=minutes
 	if s.minute>=60:
 		s.hour+=int(s.minute/60.0)
 		s.minute=fmod(s.minute,60.0)

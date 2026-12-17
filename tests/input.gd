@@ -13,6 +13,17 @@ func tap(k):
 	root.push_input(e,true)
 	await process_frame
 	await RenderingServer.frame_post_draw
+func hold(k,seconds):
+	var e=InputEventKey.new()
+	e.keycode=k
+	e.pressed=true
+	Input.parse_input_event(e)
+	await create_timer(seconds).timeout
+	e.pressed=false
+	Input.parse_input_event(e)
+	await process_frame
+	await RenderingServer.frame_post_draw
+
 func click_at(x,y):
 	var e=InputEventMouseButton.new()
 	e.button_index=MOUSE_BUTTON_LEFT
@@ -47,6 +58,33 @@ func start():
 	await create_timer(.2).timeout
 	check_panel("title")
 	var baseline=game.s.duplicate(true)
+	await press("stroll")
+	check_panel("")
+	var initial=game.street_camera()
+	await hold(KEY_D,0.75)
+	verify(game.street_camera()>initial+100 and game.s.zone=="lane","east pan")
+	var moved=game.s.pos.x
+	await hold(KEY_A,0.42)
+	verify(game.s.pos.x<moved and game.facing_left,"turn around")
+	await press("station")
+	await create_timer(1.62).timeout
+	check_panel("map")
+	verify(game.City.at_station(game.s),"station sign")
+	await press("close")
+	await click_at(1040,656)
+	await create_timer(0.59).timeout
+	verify(absf(game.s.pos.x-1952)<2,"screen click maps to street coordinates")
+	await tap(KEY_M)
+	await press("stop_8")
+	await press("walk_route")
+	await create_timer(.4).timeout
+	await tap(KEY_ESCAPE)
+	check_panel("")
+	verify(not game.auto_walk,"cancel navigation")
+	await tap(KEY_ESCAPE)
+	await press("preview_end")
+	check_panel("title")
+	verify(game.s==baseline,"street preview isolated")
 	await press("survival")
 	check_panel("today")
 	verify(game.s.money==420 and game.run.schedule()[0].left==-630,"rent scenario")
@@ -56,7 +94,7 @@ func start():
 	check_panel("receipt")
 	verify(game.s.contract.due==5 and game.s.money==770,"upfront contract")
 	await tap(KEY_ENTER)
-	await tap(KEY_3)
+	await tap(KEY_1)
 	await create_timer(0.8).timeout
 	check_panel("market")
 	await press("stock_24")
@@ -105,6 +143,10 @@ func start():
 	check_panel("contract")
 	var expected=game.run.package_pay(2,"dev")
 	await press("sign")
+	check_panel("map")
+	await press("ride_route")
+	check_panel("bus")
+	await tap(KEY_ENTER)
 	check_panel("")
 	verify(game.s.company=="yuanwan" and game.s.track=="lead" and game.run.salary()==expected and not game.s.trial,"signed offer")
 	await tap(KEY_R)
@@ -153,6 +195,9 @@ func start():
 	check_panel("rejected")
 	await press("interview")
 	await press("reply0")
+	check_panel("map")
+	await press("walk_route")
+	await create_timer(5.0).timeout
 	verify(game.s.zone=="office","office")
 	await tap(KEY_1)
 	await create_timer(1.4).timeout
@@ -194,7 +239,7 @@ func start():
 	check_panel("morning")
 	await tap(KEY_ENTER)
 	check_panel("")
-	verify(game.s.day==2 and game.s.zone=="town","next morning")
+	verify(game.s.day==2 and game.s.zone=="lane","next morning")
 	await click_at(1476,57)
 	check_panel("settings")
 	await tap(KEY_ESCAPE)
@@ -206,15 +251,28 @@ func start():
 	await press("speed4")
 	verify(game.s.speed==4,"speed")
 	await tap(KEY_M)
-	await press("travel1")
+	await press("stop_1")
+	var q=game.City.quote(game.s,1)
+	var start=game.s.minute
+	var funds=game.s.money
+	await press("ride_route")
+	check_panel("bus")
+	await create_timer(1.38).timeout
 	check_panel("cafe")
-	verify(game.s.money==before_repay-270 and game.s.minute>=15,"transport")
+	verify(game.s.money==funds-q.fare and is_equal_approx(game.s.minute,start+q.ride),"transport")
 	await press("close")
 	await tap(KEY_O)
 	check_panel("today")
 	await press("harbor")
-	await create_timer(1.5).timeout
+	check_panel("map")
+	await press("ride_route")
+	await tap(KEY_ENTER)
+	check_panel("market")
 	verify(game.s.zone=="harbor","harbor entrance")
+	await press("close")
+	await press("west")
+	await create_timer(1.1).timeout
+	verify(game.s.zone=="park","west through boundary")
 	await tap(KEY_2)
 	await create_timer(0.85).timeout
 	check_panel("delivery")
@@ -222,8 +280,8 @@ func start():
 	await press("accept_offer")
 	check_panel("receipt")
 	await tap(KEY_ENTER)
-	await tap(KEY_5)
-	await create_timer(.9).timeout
-	verify(game.s.zone=="town","back to town")
+	await press("east")
+	await create_timer(1.2).timeout
+	verify(game.s.zone=="harbor","reverse through boundary")
 	print("INPUT FAILURES ",failed)
 	quit(failed)

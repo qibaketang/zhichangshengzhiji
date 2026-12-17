@@ -164,6 +164,7 @@ func remember_role():
 
 func resign() -> bool:
 	if s.firm<0 or s.deadline or s.shifted or s.pending>=0 or s.result: return false
+	if s.zone=="office": City.doorstep(s,City.FIRM+s.firm)
 	remember_role()
 	s.firm=-1
 	s.company=""
@@ -171,8 +172,6 @@ func resign() -> bool:
 	s.level=0
 	s.xp=0
 	s.trial=false
-	s.zone="town"
-	s.pos=Vector2(768,631)
 	note="已离职，工资与技能保留。可重新投递。"
 	log_item(note)
 	return true

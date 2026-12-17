@@ -1,12 +1,12 @@
 extends RefCounted
 
 static func fresh(seed_value:int) -> Dictionary:
-	var state={"version":4, "day":1, "hour":8, "money":850, "energy":100, "mood":85, "firm":-1,
+	var state={"version":5, "day":1, "hour":8, "money":850, "energy":100, "mood":85, "firm":-1,
 		"level":0, "xp":0, "skill":0, "rep":60, "done":0, "paid":false, "team":false,
 		"studied":false, "nap":false, "side":false, "pending":-1, "event_today":false, "event_no":0,
 		"quiz":0, "challenge":false, "result":"", "seed":seed_value if seed_value else randi_range(1,99999),
-		"zone":"town", "income":0, "expense":0, "wages":0, "journal":[], "reviewed":false,
-		"pos":Vector2(768,631), "upgrades":[], "won":false,
+		"zone":"lane", "income":0, "expense":0, "wages":0, "journal":[], "reviewed":false,
+		"pos":preload("res://scripts/data/city.gd").position(0), "upgrades":[], "won":false,
 		"project_no":0, "deadline":0, "project_goal":0, "bonus":0, "penalty":0,
 		"progress":0,"support":false,"completed":0,"cooldown":0,
 		"player":"林小满","gender":0,"mode":0,"abilities":[0,0,0,0,0],"points":5,

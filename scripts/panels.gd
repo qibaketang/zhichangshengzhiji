@@ -12,7 +12,7 @@ func panels():
 			rule(top+120)
 			txt("2 日还 %d，4 日交租 %d，6 日再还 %d。"%[run.scheduled(2)[2],run.plan()[3],run.plan()[5]-run.scheduled(2)[2]],x,top+162,27)
 			txt("每天花 %d 元。工资 7 日才到账，可以预支或赚外快。"%run.scheduled(1)[1],x,top+221,23,BLUE)
-			txt("按 O 看今日机会，B 查账，点击海湾街跑单、摆摊。",x,top+266,23,BLUE)
+			txt("按 A / D 沿街走，O 找机会，M 选地点步行或乘车。",x,top+266,23,BLUE)
 			duo("today","先看机会","jobs","查看招聘",top+314)
 			button("close","我想先逛逛",626,top+384,284,49)
 		"jobs": hiring_panel()
@@ -143,8 +143,8 @@ func auxiliary():
 		"help":
 			dialog("晴湾生活指南","note",616,820)
 			var help=[
-				["移动","点击建筑自动前往，或用 WASD、方向键移动，E 互动。"],
-				["操作","数字键选择地点，Tab 选按钮，回车确认，Esc 返回。"],
+				["移动","街上按 A / D 或左右键，Shift 跑，走到街口自动换街。"],
+				["操作","按 E 互动，M 选地点。步行不花钱，乘车按距离计费。"],
 				["入职","16:00 前面试，11:00 前打卡，20:00 前交付。"],
 				["晋升","达标 3 天解锁熟练交付。到会议桌复盘和申请晋升。"],
 				["作息","体力不足时去茶水间。心情低于 15 需要先放松。"],
@@ -160,14 +160,15 @@ func auxiliary():
 			duo("music","音乐  "+("开" if music else "关"),"sound","音效  "+("开" if sound else "关"),top)
 			duo("full","切换全屏  F11","help","游戏指南",top+76)
 			if preview:
-				duo("preview_end","回到标题","survival" if rent_demo else "preview","重试房租挑战" if rent_demo else "重试晋升",top+152)
+				if stroll: duo("preview_end","回到标题","stroll","重新漫游",top+152)
+				else: duo("preview_end","回到标题","survival" if rent_demo else "preview","重试房租挑战" if rent_demo else "重试晋升",top+152)
 				duo("quit","退出游戏","close","继续体验",top+228)
 				txt("体验进度不写入存档。",768,top+338,22,BLUE,1)
 			else:
 				duo("save","立即存档","restart","重新开始",top+152)
 				duo("quit","保存并退出","close","继续游戏",top+228)
 				txt("行动后自动保存，下次启动继续本局。" if saved_ok else "自动保存失败，请检查磁盘空间。",768,top+338,22,BLUE if saved_ok else RED,1)
-			txt("晴湾市    v0.4.0    /    Godot 4.7",768,top+394,20,MUTE,1)
+			txt("晴湾市    v0.5.0    /    Godot 4.7",768,top+394,20,MUTE,1)
 		"restart":
 			dialog("重新开始","flag",300,620,false)
 			txt("新角色出发时会覆盖本局存档。确定重新开始？",768,top+32,24,INK,1)

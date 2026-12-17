@@ -14,17 +14,29 @@ func start():
 	game.pointer=Vector2.ZERO
 	await create_timer(0.2).timeout
 	await shot("title")
+	game.activate("stroll")
+	await shot("stroll")
+	game.toast_time=0.0
+	game.s.hour=16
+	game.s.minute=25
+	game.s.speed=0
+	game.walk_street(8)
+	for j in 220: game._process(1.0/60.0)
+	await shot("crossing")
+	for j in 315: game._process(1.0/60.0)
+	await shot("heading_east")
+	game.activate("preview_end")
 	game.activate("survival")
 	await shot("rent")
 	game.activate("close")
 	await shot("harbor")
-	game.enter_place(1)
+	game.at_stop(6)
 	await shot("delivery")
 	game.activate("act_pickup")
 	await shot("activity")
 	game.activate("accept_offer")
 	await shot("receipt")
-	game.enter_place(2)
+	game.at_stop(7)
 	await shot("market")
 	game.activate("trade")
 	await shot("sale")
@@ -53,7 +65,32 @@ func start():
 	game.activate("depart")
 	await shot("welcome")
 	game.activate("close")
+	await shot("lane")
+	game.s.speed=0
+	for index in 4:
+		game.s.zone=game.City.ZONES[index]
+		game.s.pos=Vector2(game.City.WIDTH[index]/2.0,game.City.FEET[index])
+		await shot("street"+str(index))
+		game.s.hour=19
+		await shot("dusk"+str(index))
+		game.s.hour=8
+	game.City.doorstep(game.s,1)
+	await shot("east")
+	game.City.doorstep(game.s,2)
 	await shot("town")
+	game.City.doorstep(game.s,0)
+	game.open_map(7)
+	await shot("transit")
+	game.activate("ride_route")
+	game.bus_clock=0.57
+	await shot("bus")
+	game.activate("arrive")
+	game.activate("close")
+	game.City.doorstep(game.s,0)
+	game.s.hour=8
+	game.s.minute=0
+	game.s.money=850
+	game.s.speed=1
 	game.activate("today")
 	await shot("today")
 	game.activate("phone")
@@ -64,6 +101,11 @@ func start():
 	await shot("offer")
 	game.activate("interview")
 	game.activate("reply0")
+	await shot("commute")
+	game.activate("walk_route")
+	for t in 360:
+		if not game.auto_walk: break
+		game._process(1.0/60.0)
 	game.toast_time=0
 	await shot("office")
 	game.enter_place(0)

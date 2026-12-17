@@ -1,6 +1,21 @@
 # 都市职场逆袭记
 
-Godot 4.7.2 纯 GDScript 单机经营游戏，当前版本 0.4.0。用 Godot 打开 [project.godot](project.godot) 后按 F5。从负债失业开始，在晴湾市面试、打卡、领到第一份月薪，逐步还清欠款，挑战行业传奇或合伙人。操作和经济规则见 [试玩说明](docs/试玩说明.txt)。
+Godot 4.7.2 纯 GDScript 单机经营游戏，当前版本 0.5.0。用 Godot 打开 [project.godot](project.godot) 后按 F5。从负债失业开始，在晴湾市面试、打卡、领到第一份月薪，逐步还清欠款，挑战行业传奇或合伙人。操作和经济规则见 [试玩说明](docs/试玩说明.txt)。
+
+## v0.5.0 沿街漫步
+
+![晴湾市街区地图](docs/streets/transit.png)
+
+标题选 **街区漫游** 直接散步，不写入正式进度。按住 A、D 或左右键，Shift 跑步，镜头跟随角色。走到街头进入相邻街区。点建筑自动走到门前，站在门前按 E 互动。按 M 查看所有地点和预计到达时间。
+
+| 从西往东 | 地点 |
+| --- | --- |
+| [梧桐里](docs/streets/lane.png) | 我的公寓、海风咖啡馆 |
+| [商务街](docs/streets/dusk1.png) | 云帆科技、星火创意、远湾资本 |
+| [滨海公园](docs/streets/heading_east.png) | 海边球场、跑单站 |
+| [海湾街](docs/streets/dusk3.png) | 夜市摊位、潮汐书屋 |
+
+[沿街车站](docs/streets/street2.png)上车可省 2 元。赶时间时也可以直接从地图乘[城区快线](docs/streets/bus.png)。步行免费，消耗的游戏时间取决于路程。自动步行可用方向键接管或按 Esc 停止。手机签约后选择通勤方式，到办公室才能打卡和使用熟练交付。
 
 ## v0.4.0 逆袭人生
 
@@ -20,7 +35,7 @@ v0.3.0 开放研发职业线。点击标题页的 **晋升体验** 可以直接�
 
 [晋升路线](docs/tech/roadmap.png) · [分支选择](docs/tech/branch.png) · [链路联调](docs/tech/circuit.png) · [技能研修](docs/tech/skills.png) · [猎头邀请](docs/tech/jobs.png)
 
-- [游戏设计文档 GDD v1.2](docs/游戏设计文档.md) 整理从负债失业到单项逆袭或全面成功的玩法，涵盖六职业与五种独立结局。
+- [游戏设计文档 GDD v1.3](docs/游戏设计文档.md) 整理从负债失业到单项逆袭或全面成功的玩法，涵盖六职业与五种独立结局。
 - [首版设计问答记录](docs/设计问答记录.md) 按题号保留 49 项决定和第 50 题的暂缓状态。
 - [开发路线图](docs/开发路线图.md) 对照原型列出缺口及「晴湾第一个月」的开发顺序与验收方式。
 - [经济与资产设计](docs/经济与资产设计.md) 说明月度工资、债务危机和财务自由的设计口径及待测算例。
@@ -58,10 +73,11 @@ $godot = 'D:\software\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_co
 | scripts/data/ | 角色初值、岗位、公司和任务配置 |
 | scripts/content.gd | 配置引用、星期与 10 组生活和工作事件 |
 | scripts/link_board.gd | 联调关卡生成、线路判定与修复 |
-| scripts/world.gd | 街区、办公室和公寓的通行范围、交互点、角色动画及昼夜 |
+| scripts/world.gd | 室内移动、街景渲染与角色动画 |
 | scripts/ui.gd、panels.gd、services.gd、front.gd、tech_ui.gd | 即时绘制的 HUD、弹窗与按钮 |
+| scripts/data/city.gd、scripts/street.gd | 地点顺序、街口衔接、跟随镜头、路线与交通计费、昼夜切换 |
 | scripts/pixels.gd | 逐像素绘制角色及图标，按职级改变服装 |
-| assets | 游戏实际使用的标题画、五张场景图、字体、音乐与音效 |
+| assets | 游戏实际使用的标题画、四条街道的昼夜全景和室内背景、字体、音乐与音效 |
 | docs | 实机截图、[美术提示词与署名](docs/资源记录.md)、许可文件 |
 | tools/music.py | 用 Python 标准库从项目根目录合成游戏音频 |
 
@@ -73,18 +89,19 @@ $godot = 'D:\software\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_co
 & $godot --headless --path . --script res://tests/gdd_examples.gd
 & $godot --headless --path . --script res://tests/routes.gd
 & $godot --headless --path . --script res://tests/life.gd
+& $godot --headless --path . --script res://tests/streets.gd
 python tests/gdd_tables.py
 & $godot --path . --script res://tests/input.gd
 & $godot --path . --resolution 1536x864 --script res://tests/screens.gd
 & .\tools\build_windows.ps1 -Godot $godot
 ```
 
-规则测试覆盖三家公司的研发双线及原有设计和金融岗位，每条路线跑 21 个种子，共 168 局。[生活与现金流测试](tests/life.gd) 使用四种策略各跑 24 个开局，另测夜市价格范围、逾期、大单违约、旧档过渡、六个月收支及合伙人后继续经营。另验算 768 个联调棋盘，覆盖通关、辞退与再就业、首次逾期到破产、救急还款、周末、跨周项目、重复发薪、存档回读及备份恢复。输入测试在引擎视口派发鼠标和键盘事件。截图测试向 dev 目录写入各界面 PNG。测试使用独立临时存档或禁用存档，不接触玩家存档。
+规则测试覆盖三家公司的研发双线及原有设计和金融岗位，每条路线跑 21 个种子，共 168 局。[生活与现金流测试](tests/life.gd) 使用四种策略各跑 24 个开局，另测夜市价格范围、逾期、大单违约、旧档过渡、六个月收支及合伙人后继续经营。另验算 768 个联调棋盘，覆盖通关、辞退与再就业、首次逾期到破产、救急还款、周末、跨周项目、重复发薪、存档回读及备份恢复。[街道测试](tests/streets.gd) 遍历九个地点间的路线并检查转场、车费、时钟、暂停和读档。输入测试在引擎视口派发鼠标和键盘事件。截图测试向 dev 目录写入各界面 PNG。测试使用独立临时存档或禁用存档，不接触玩家存档。
 
-仅最后一步导出需要 Windows 模板。将 Godot 4.7.2 官方模板包中的 `windows_release_x86_64.exe` 放入 `dev/`，或安装对应版本的标准导出模板后清空预设里的自定义模板路径。构建脚本导入资源、运行规则测试并生成 `release/v0.4.0/都市职场逆袭记.exe` 和含许可文本与说明的 Windows 压缩包。仓库不包含导出模板、可执行程序或压缩包。
+仅最后一步导出需要 Windows 模板。将 Godot 4.7.2 官方模板包中的 `windows_release_x86_64.exe` 放入 `dev/`，或安装对应版本的标准导出模板后清空预设里的自定义模板路径。构建脚本导入资源、运行规则测试并生成 `release/v0.5.0/都市职场逆袭记.exe` 和含许可文本与说明的 Windows 压缩包。仓库不包含导出模板、可执行程序或压缩包。
 
 ## 当前边界
 
 技术研发已开放八级双线和转线，现有合伙人、行业传奇、财务自由三个结局。设计与金融沿用原版五职级及限时核对。其他职业、完整城市经济、关系网、后续结局和 Steam 服务尚未开放。
 
-正式进度写入 `comeback.save`，无本版进度时可选择继承 v0.3.0、v0.2.0 或 v0.1.0 旧档，不改原文件。旧研发主管、总监、合伙人分别映射到管理线 5、7、8 级。已有工资和未决事件保留。旧档月中过渡到 7 日再结算，之后采用分日账单。每个版本只有一个正式存档位。测试覆盖本机 Windows 环境和自动策略，仍需玩家体验反馈。
+正式进度写入 `streetlife.save`，无本版进度时可选择继承 v0.4.0、v0.3.0、v0.2.0 或 v0.1.0 旧档，不改原文件。旧研发主管、总监、合伙人分别映射到管理线 5、7、8 级。已有工资和未决事件保留。v0.3.0 及更早版本的旧档月中过渡到 7 日再结算，之后采用分日账单。每个版本只有一个正式存档位。测试覆盖本机 Windows 环境和自动策略，仍需玩家体验反馈。

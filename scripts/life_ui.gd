@@ -1,5 +1,6 @@
 extends "res://scripts/services.gd"
 
+var stroll=false
 var rent_demo=false
 var offer_id=""
 var origin_panel=""
@@ -58,11 +59,11 @@ func today_panel():
 		var dx=x+5+i*290
 		txt(Career.PEOPLE[i],dx,top+465,21,BLUE)
 		for j in 3: slab(dx+118+j*30,top+458,24,13,Color("ec7857") if s.contacts[i]>j else Color("d6bda1"),3)
-	if run.can_batch() and run.due() and not run.reason("batch"):
+	if s.zone=="office" and run.can_batch() and run.due() and not run.reason("batch"):
 		var a=run.action("batch")
 		button("do_batch","熟练交付 · %d 小时  体力 %d"%[a[1],a[3]]+("  迟到 -5 口碑" if s.hour>=11 and not s.clocked else ""),x,top+507,w,54,Color("b1e4d9"),"case")
 	else:
-		button("mission","查看招聘" if s.firm<0 else ("去会议桌申请晋升" if not run.review_block() else "去公司 · "+run.title()),x,top+507,w,54,Color("b1e4d9"),"case")
+		button("mission","查看招聘" if s.firm<0 else ("去会议桌申请晋升" if not run.review_block() else "通勤 · "+run.title() if s.zone!="office" else "前往工位"),x,top+507,w,54,Color("b1e4d9"),"case")
 	button("sidejob","兼职大厅",x,top+576,277,55,LIGHT,"cup")
 	button("harbor","海湾街 · 逛夜市",x+296,top+576,277,55,GOLD,"pin")
 	button("fund","资产经营",x+592,top+576,277,55,LIGHT,"chart")
