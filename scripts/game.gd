@@ -1,10 +1,12 @@
-extends "res://scripts/front.gd"
+extends "res://scripts/fishing_ui.gd"
 
 var save_path = "user://office_days.save"
 var testing=false
 var bgm=AudioStreamPlayer.new()
 var fx=AudioStreamPlayer.new()
 var tunes={}
+var sneak=AudioStreamPlayer.new()
+var cue=AudioStreamPlayer.new()
 var stored_run
 var from_backup=false
 var dirty=false
@@ -18,6 +20,13 @@ func _ready():
 	get_window().min_size=Vector2i(896,504)
 	add_child(bgm)
 	add_child(fx)
+	add_child(sneak)
+	add_child(cue)
+	sneak.stream=preload("res://assets/fish/sneak.wav")
+	sneak.stream.loop_mode=AudioStreamWAV.LOOP_FORWARD
+	sneak.stream.loop_end=roundi(sneak.stream.get_length()*sneak.stream.mix_rate)
+	for key in ["splash","switch","combo","alert","safe","caught","win"]:
+		tunes[key]=load("res://assets/fish/"+key+".wav")
 	for key in ["coast","select","bonus","rest","bad"]:
 		var path="res://assets/"+key+".wav"
 		if ResourceLoader.exists(path): tunes[key]=load(path)
@@ -31,9 +40,12 @@ func _ready():
 	if not testing and "--stroll" in OS.get_cmdline_user_args(): preview_street()
 	if not testing and "--office" in OS.get_cmdline_user_args(): preview_office()
 	if not testing and "--yunfan" in OS.get_cmdline_user_args(): open_pilot()
+	if not testing and "--fish" in OS.get_cmdline_user_args(): fish_intro(true)
 	get_tree().auto_accept_quit=false
 
 func _exit_tree():
+	sneak.stop()
+	cue.stop()
 	bgm.stop()
 	fx.stop()
 
@@ -44,6 +56,7 @@ func play(key="select"):
 		fx.play()
 
 func _notification(what):
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT] and is_node_ready(): pause_fish()
 	if what==NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready():
 		persist()
 		get_tree().quit()
@@ -110,7 +123,14 @@ func show_panel(id:String):
 	if id!="": toast_time=0
 	queue_redraw()
 func required_panel():
-	if pilot() and s.pilot.shift: show_panel("shift")
+	if pilot() and run.fishing():
+		fish_trial=false
+		fish_round=s.pilot.shift
+		fish_round.chain=0.0
+		fish_keys=0
+		show_panel("fish_pause")
+		fish_music()
+	elif pilot() and s.pilot.shift: show_panel("shift")
 	elif s.result!="": show_panel("ending")
 	elif s.unread: show_panel("month")
 	elif s.pending>=0: show_panel("event")
@@ -837,8 +857,134 @@ func update_shift(delta:float):
 		shift_save=0
 		persist()
 
+func fish_music():
+	var active=panel.begins_with("fish")
+	bgm.stream_paused=active
+	if not active: cue.stop()
+	if not active or not music:
+		sneak.stop()
+		return
+	if not testing and DisplayServer.get_name()!="headless":
+		if not sneak.playing: sneak.play()
+		sneak.stream_paused=panel=="fish_pause"
+		sneak.volume_db=-12 if panel=="fish" else -19
+
+func fish_cue(key:String):
+	if not sound or testing: return
+	cue.stream=tunes[key]
+	cue.volume_db=-4 if key=="alert" else -8
+	cue.play()
+
+func fish_intro(trial:bool):
+	if not trial and (not pilot() or run.fish_block()): return
+	fish_round=Fish.start(randi())
+	fish_summary={}
+	fish_trial=trial
+	fish_keys=0
+	show_panel("fish_ready")
+	fish_music()
+
+func pause_fish():
+	if panel!="fish": return
+	fish_keys=0
+	Fish.tick(fish_round,0.0,false)
+	show_panel("fish_pause")
+	cue.stop()
+	fx.stop()
+	fish_music()
+	if not fish_trial: persist()
+
+func fish_action(id:String) -> bool:
+	if id=="fish_demo" and panel=="title":
+		fish_intro(true)
+		return true
+	if id=="do_fish" and panel=="work" and pilot():
+		fish_intro(false)
+		return true
+	if not panel.begins_with("fish"): return false
+	match id:
+		"fish_pause": pause_fish()
+		"fish_go","fish_again":
+			if panel=="fish_ready" and not fish_trial:
+				if not run.begin_fish(): return true
+				fish_round=s.pilot.shift
+				persist()
+			elif panel=="fish_end" and id=="fish_again" and fish_trial:
+				fish_round=Fish.start(randi())
+			elif panel not in ["fish_ready","fish_pause"]: return true
+			fish_keys=0
+			shift_save=0
+			show_panel("fish")
+			fish_music()
+		"fish_leave":
+			if fish_trial: show_panel("title")
+			elif panel=="fish_pause": leave_pilot()
+			elif panel=="fish_ready": show_panel("work")
+			elif panel=="fish_end": required_panel()
+			if not panel.begins_with("fish"):
+				fish_trial=false
+				fish_round={}
+				fish_summary={}
+			fish_music()
+		"music","sound","full": return false
+	return true
+
+func hold_fish(mask:int,down:bool):
+	var previous=fish_keys
+	if down: fish_keys|=mask
+	else: fish_keys&=~mask
+	if bool(previous)==bool(fish_keys): return
+	if fish_round.phase!="watch": play("splash" if fish_keys else "switch")
+	update_fish(0.0)
+
+func fish_input(event) -> bool:
+	if panel=="fish" and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+		pointer=event.position
+		if event.pressed and Rect2(1453,5,75,66).has_point(pointer): pause_fish()
+		else: hold_fish(1,event.pressed)
+		return true
+	if not event is InputEventKey: return false
+	var key=event.keycode
+	if key==KEY_F11: return false
+	if event.echo: return true
+	if panel=="fish":
+		if key==KEY_ESCAPE and event.pressed: pause_fish()
+		elif key==KEY_SPACE: hold_fish(2,event.pressed)
+		return true
+	if not event.pressed: return true
+	if key==KEY_ESCAPE:
+		activate("fish_go" if panel=="fish_pause" else "fish_leave")
+		return true
+	if key==KEY_ENTER and focus<0:
+		activate(("fish_again" if fish_trial else "fish_leave") if panel=="fish_end" else "fish_go")
+		return true
+	return false
+
+func update_fish(dt:float):
+	var old_phase=fish_round.phase
+	var old_combo=Fish.combo(fish_round)
+	Fish.tick(fish_round,minf(dt,.1),fish_keys!=0)
+	shift_save+=dt
+	if fish_round.result:
+		fish_keys=0
+		if not fish_trial:
+			fish_summary=run.finish_fish()
+			persist()
+		show_panel("fish_end")
+		fish_music()
+		fish_cue("win" if fish_round.result=="win" else "caught")
+		return
+	if fish_round.phase!=old_phase:
+		if fish_round.phase=="turn": fish_cue("alert")
+		elif fish_round.phase=="away": fish_cue("safe")
+	elif Fish.combo(fish_round)>old_combo: play("combo")
+	if not fish_trial and shift_save>=4.0:
+		shift_save=0.0
+		persist()
+
 func activate(id:String):
 	play()
+	if fish_action(id): return
 	if pilot_action(id) or front_action(id) or office_action(id) or career_action(id) or life_click(id) or handle_app(id): return
 	if id.begins_with("go") and id.length()==3:
 		show_panel("")
@@ -909,10 +1055,14 @@ func activate(id:String):
 			music=not music
 			if music and bgm.stream: bgm.play()
 			else: bgm.stop()
+			fish_music()
 			persist()
 		"sound":
 			sound=not sound
 			if sound: play()
+			else:
+				fx.stop()
+				cue.stop()
 			persist()
 		"full":
 			get_window().mode=Window.MODE_WINDOWED if get_window().mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN
@@ -923,6 +1073,7 @@ func activate(id:String):
 			notify_user("进度已保存" if saved_ok else "存档失败，请检查可用空间")
 
 func _input(event):
+	if panel.begins_with("fish") and fish_input(event): return
 	if event is InputEventMouseMotion:
 		pointer=event.position
 		focus=-1
@@ -1008,7 +1159,8 @@ func _process(delta):
 		reward_amount=s.points-last_points
 	last_points=s.points if started else -1
 	reward_time=maxf(0,reward_time-delta)
-	if panel=="shift": update_shift(delta)
+	if panel=="fish": update_fish(delta)
+	elif panel=="shift": update_shift(delta)
 	elif panel=="bus":
 		bus_clock+=delta
 		if bus_clock>=1.2: at_stop(destination)
@@ -1048,6 +1200,9 @@ func _process(delta):
 
 func _draw():
 	hits.clear()
+	if panel.begins_with("fish"):
+		draw_fish()
+		return
 	if panel in ["pilot_start","pilot_reset"]:
 		draw_texture_rect(BAY,Rect2(0,0,1536,864),false)
 		if panel=="pilot_start": pilot_start_panel()

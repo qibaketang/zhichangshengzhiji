@@ -1,0 +1,67 @@
+extends SceneTree
+var game
+func _initialize():
+	Engine.set_meta("test_run",true)
+	start.call_deferred()
+
+func shot(title):
+	game.fade=0
+	game.queue_redraw()
+	await process_frame
+	await RenderingServer.frame_post_draw
+	root.get_texture().get_image().save_png("res://dev/f_"+title+".png")
+
+func start():
+	game=load("res://main.tscn").instantiate()
+	root.add_child(game)
+	game.pointer=Vector2.ZERO
+	await create_timer(.25).timeout
+	game.set_process(false)
+	await shot("title")
+	game.activate("fish_demo")
+	await shot("ready")
+	game.activate("fish_go")
+	var a=game.fish_round
+	a.elapsed=84.4
+	a.score=63.4
+	a.chain=5.3
+	a.best=7.0
+	a.step=6
+	a.left=.7
+	game.fish_keys=1
+	await shot("play")
+	a.step=9
+	a.chain=8.5
+	a.best=8.5
+	await shot("red")
+	a.left=.5
+	a.phase="turn"
+	await shot("turn")
+	game.hold_fish(1,false)
+	a.phase="watch"
+	a.left=2.1
+	await shot("work")
+	game.pause_fish()
+	await shot("pause")
+	game.activate("fish_go")
+	game.hold_fish(2,true)
+	await shot("caught")
+	game.activate("fish_leave")
+	game.activate("pilot")
+	game.activate("pilot_quick")
+	game.at_stop(2)
+	game.enter_place(0)
+	game.activate("punch")
+	await shot("office")
+	game.activate("do_fish")
+	game.activate("fish_go")
+	a=game.fish_round
+	a.elapsed=145.8
+	a.score=99.99
+	a.checks=13
+	a.best=7.2
+	a.chain=4.7
+	game.hold_fish(1,true)
+	game.update_fish(.08)
+	await shot("win")
+	quit()

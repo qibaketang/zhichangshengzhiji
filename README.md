@@ -1,6 +1,14 @@
 # 都市职场逆袭记
 
-Godot 4.7.2 纯 GDScript 单机经营游戏，当前版本 0.7.0。用 Godot 打开 [project.godot](project.godot) 后按 F5。从负债失业开始，在晴湾市面试、打卡、领到第一份月薪，逐步还清欠款，挑战行业传奇或合伙人。操作和经济规则见 [试玩说明](docs/试玩说明.txt)。
+Godot 4.7.2 纯 GDScript 单机经营游戏，当前版本 0.8.0。用 Godot 打开 [project.godot](project.godot) 后按 F5。从负债失业开始，在晴湾市面试、打卡、领到第一份月薪，逐步还清欠款，挑战行业传奇或合伙人。操作和经济规则见 [试玩说明](docs/试玩说明.txt)。
+
+## v0.8.0 带薪摸鱼
+
+![带薪摸鱼](docs/fishing/play.png)
+
+从标题点 **带薪摸鱼** 或传入 `-- --fish`，自由试玩不写存档。生存试点里到云帆科技打卡，点[工位第一项](docs/fishing/office.png)开始，每天可挑战一次。认真开发仍可选。
+
+按住鼠标左键或空格切到钓鱼游戏，松开切回[工作界面](docs/fishing/work.png)。领导看同事时，竖柱显示下一次回头的概率，每秒判定一次。[柱子越红](docs/fishing/red.png)，转身越快。看见[红色警告](docs/fishing/turn.png)就松手，等领导移开视线再按。180 秒内攒满 100 点就能[完成交付](docs/fishing/win.png)。Esc 暂停，切出窗口也会暂停。
 
 ## v0.7.0 云帆科技生存试点
 
@@ -10,7 +18,7 @@ Godot 4.7.2 纯 GDScript 单机经营游戏，当前版本 0.7.0。用 Godot 打
 
 普通难度开局 720 元，创业债务 22,000 元。第 2 天付 600 元本金，第 4 天交租 1,250 元，工资第 7 天才到账。用加班、[配送](docs/yunfan/waybill.png)、咖啡店顶班和[夜市](docs/yunfan/change.png)补缺口。攒够 1,680 元可买[电动车](docs/yunfan/ride.png)。
 
-试点仅开放云帆科技，存档为 `yunfan_pilot.save`，保留一份备份。标准旅程和四个体验入口沿用原规则。试点从角色创建或普通开局开始，已有旅程不会自动转入。详细规则见[游戏设计文档](docs/游戏设计文档.md)。
+试点仅开放云帆科技，存档为 `yunfan_pilot.save`，保留一份备份。标准旅程和原有四个体验入口沿用原规则。试点从角色创建或普通开局开始，已有旅程不会自动转入。详细规则见[游戏设计文档](docs/游戏设计文档.md)。
 
 ## v0.6.0 职场风云
 
@@ -86,6 +94,7 @@ $godot = 'D:\software\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_co
 | scripts/game.gd | 输入、场景切换、弹窗流程、存读档、音频 |
 | scripts/economy.gd | 时钟、分日账单、预支与短借、储蓄与基金、月结及财务自由 |
 | scripts/life.gd、life_ui.gd | 每日邀约、交情、委托、跑单、夜市定价及财务界面 |
+| scripts/fishing.gd、fishing_ui.gd | 摸鱼的计时、概率、判定、角色和动态屏幕 |
 | scripts/yunfan.gd、shift_ui.gd | 云帆试点的生存经济、班次、配送、饮食及操作界面 |
 | scripts/career.gd | 行动与结算、存档迁移、失败与胜利条件 |
 | scripts/office.gd、office_ui.gd、data/team.gd | 公司团队、信任、跨日事件、普通项目及晨会急单 |
@@ -99,7 +108,7 @@ $godot = 'D:\software\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_co
 | scripts/pixels.gd | 逐像素绘制角色及图标，按职级改变服装 |
 | assets | 游戏实际使用的标题画、四条街道的昼夜全景和室内背景、字体、音乐与音效 |
 | docs | 实机截图、[美术提示词与署名](docs/资源记录.md)、许可文件 |
-| tools/music.py | 用 Python 标准库从项目根目录合成游戏音频 |
+| tools/music.py、tools/fish_audio.py | 用 Python 标准库从项目根目录合成游戏音频 |
 
 ## 测试与打包
 
@@ -112,16 +121,19 @@ $godot = 'D:\software\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_co
 & $godot --headless --path . --script res://tests/streets.gd
 & $godot --headless --path . --script res://tests/office.gd
 & $godot --headless --path . --script res://tests/yunfan.gd
+& $godot --headless --path . --script res://tests/fishing.gd
 python tests/gdd_tables.py
 & $godot --path . --script res://tests/input.gd
 & $godot --path . --resolution 1536x864 --script res://tests/screens.gd
 & $godot --path . --resolution 1280x720 --script res://tests/yunfan_screens.gd
+& $godot --path . --resolution 1280x720 --script res://tests/fishing_screens.gd
+& $godot --path . --max-fps 60 --script res://tests/fishing_play.gd
 & .\tools\build_windows.ps1 -Godot $godot
 ```
 
-规则测试覆盖三家公司的研发双线及原有设计和金融岗位，每条路线跑 21 个种子，共 168 局。[生活与现金流测试](tests/life.gd) 使用四种策略各跑 24 个开局，另测夜市价格范围、逾期、大单违约、旧档过渡、六个月收支及合伙人后继续经营。另验算 768 个联调棋盘，覆盖通关、辞退与再就业、首次逾期到破产、救急还款、周末、跨周项目、重复发薪、存档回读及备份恢复。[街道测试](tests/streets.gd) 遍历九个地点间的路线并检查转场、车费、时钟、暂停和读档。[职场测试](tests/office.gd)覆盖九名同事、分支后果、保证金、项目互斥及四条交租路线。[试点测试](tests/yunfan.gd)单独检查 72 个首周开局、班次恢复及两套存档隔离。输入测试在引擎视口派发鼠标和键盘事件。截图测试向 dev 目录写入各界面 PNG。测试使用独立临时存档或禁用存档，不接触玩家存档。
+规则测试覆盖三家公司的研发双线及原有设计和金融岗位，每条路线跑 21 个种子，共 168 局。[生活与现金流测试](tests/life.gd) 使用四种策略各跑 24 个开局，另测夜市价格范围、逾期、大单违约、旧档过渡、六个月收支及合伙人后继续经营。另验算 768 个联调棋盘，覆盖通关、辞退与再就业、首次逾期到破产、救急还款、周末、跨周项目、重复发薪、存档回读及备份恢复。[街道测试](tests/streets.gd) 遍历九个地点间的路线并检查转场、车费、时钟、暂停和读档。[职场测试](tests/office.gd)覆盖九名同事、分支后果、保证金、项目互斥及四条交租路线。[试点测试](tests/yunfan.gd)单独检查 72 个首周开局、班次恢复及两套存档隔离。[摸鱼规则测试](tests/fishing.gd)检查 1,000 局时长、判定边界、离焦暂停和工资结算。[实时测试](tests/fishing_play.gd)需要桌面图形和音频输出，自动交替按鼠标和空格跑一局，检查 Godot 总线峰值。输入测试在引擎视口派发鼠标和键盘事件。截图测试向 dev 目录写入各界面 PNG。测试使用独立临时存档或禁用存档，不接触玩家存档。
 
-仅最后一步导出需要 Windows 模板。将 Godot 4.7.2 官方模板包中的 `windows_release_x86_64.exe` 放入 `dev/`，或安装对应版本的标准导出模板后清空预设里的自定义模板路径。构建脚本导入资源、运行规则测试并生成 `release/v0.7.0/都市职场逆袭记.exe` 和含许可文本与说明的 Windows 压缩包。仓库不包含导出模板、可执行程序或压缩包。
+仅最后一步导出需要 Windows 模板。将 Godot 4.7.2 官方模板包中的 `windows_release_x86_64.exe` 放入 `dev/`，或安装对应版本的标准导出模板后清空预设里的自定义模板路径。构建脚本导入资源、运行规则测试并生成 `release/v0.8.0/都市职场逆袭记.exe` 和含许可文本与说明的 Windows 压缩包。仓库不包含导出模板、可执行程序或压缩包。
 
 ## 当前边界
 

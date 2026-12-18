@@ -1,6 +1,8 @@
 extends "res://scripts/career.gd"
 
 # Standalone Yunfan campaign. A regular career never imports this balance sheet.
+const Fish=preload("res://scripts/fishing.gd")
+var resolving_fish=false
 const PILOT_PLANS=[
 	["普通",720,22000,1250,0,1000],
 	["困难",600,26000,1350,0,1100],
@@ -51,7 +53,10 @@ func load_state(source:Dictionary) -> bool:
 	if p.courier:
 		if not p.courier.has_all(["index","step","pay","end"]) or p.courier.index not in [0,1]: return false
 		if p.courier.step not in range(ROUTES[p.courier.index].size()): return false
-	if p.shift:
+	if p.shift.get("key")=="fish":
+		if not Fish.valid(p.shift) or source.firm!=0 or source.get("zone")!="office" or source.get("clocked")!=true: return false
+		if source.get("pending")!=-1 or source.get("unread")!=false or source.get("result")!="": return false
+	elif p.shift:
 		var a=p.shift
 		if not a.has_all(["key","name","duration","elapsed","round","order","pick","good","bad","choice","count","price","speed","lane","paid","start_xp","start_cash","start_due","start_completed"]): return false
 		if a.key not in WORK+GIGS+["late","trade"] or a.lane not in [0,1,2]: return false
@@ -146,6 +151,7 @@ func action(id:String) -> Array:
 		"cake": a[2]=34
 		"batch": a[1]=4 if s.level<4 else 3
 	if id in ["regular","quiz"] and s.level<2: a[1]=3
+	if id=="regular" and resolving_fish: a=["带薪摸鱼",2,0,-5,15,1,0,8]
 	if id in WORK and hunger()<20: a[3]-=9
 	return a
 
@@ -347,6 +353,52 @@ func deliver() -> bool:
 	return true
 
 # No money, time or experience is posted twice. Persist the running shift, then commit at the end.
+func fishing() -> bool:
+	return s.pilot.shift.get("key")=="fish"
+
+func fish_block() -> String:
+	if s.pilot.shift or s.pending>=0 or s.unread or s.result: return "先完成当前事务"
+	if s.firm!=0 or s.zone!="office": return "请先到云帆工位"
+	if "fish" in s.activities: return "今天已经试过了，明天再来"
+	resolving_fish=true
+	var why=reason("regular")
+	resolving_fish=false
+	return why
+
+func begin_fish() -> bool:
+	if fish_block(): return false
+	s.pilot.work_no+=1
+	s.pilot.shift=Fish.start(s.seed+s.day*7919+s.pilot.work_no*241)
+	return true
+
+func finish_fish() -> Dictionary:
+	if not fishing(): return {}
+	var a=s.pilot.shift
+	if a.result not in ["win","caught","timeout"]: return {}
+	var before=[s.done,accrued(),s.mood,s.energy,s.rep,s.xp,s.money,trust(0)]
+	s.pilot.shift={}
+	s.activities.append("fish")
+	notice=""
+	if a.result=="win":
+		# Reuse regular delivery, including projects, events, attendance and team assistance.
+		resolving_fish=true
+		perform("regular")
+		resolving_fish=false
+	else:
+		var caught=a.result=="caught"
+		s.energy=maxi(0,s.energy-5-(9 if hunger()<20 else 0))
+		s.hour+=2
+		s.mood=maxi(0,s.mood-(10 if caught else 3))
+		s.rep=maxi(0,s.rep-(8 if caught else 0))
+		if caught: change_trust(0,-1)
+		note=("被领导发现摸鱼" if caught else "摸鱼超时")+"，本次未交付。"
+		log_item(note)
+	var summary={"units":s.done-before[0],"due":accrued()-before[1],"mood":s.mood-before[2],
+		"energy":s.energy-before[3],"rep":s.rep-before[4],"xp":s.xp-before[5],"net":s.money-before[6],"trust":trust(0)-before[7]}
+	check_end()
+	summary.dismissed=s.firm<0
+	return summary
+
 func begin_shift(key:String,choice:int=-1,count:int=0,price:int=0) -> bool:
 	if s.pilot.shift or s.pending>=0 or s.unread or s.result: return false
 	var hours=0
@@ -424,7 +476,7 @@ func anomaly() -> int:
 
 func hit_piece(i:int) -> bool:
 	var a=s.pilot.shift
-	if not a or a.speed==0 or i not in range(5) or a.pick>=a.order.size(): return false
+	if not a or fishing() or a.speed==0 or i not in range(5) or a.pick>=a.order.size(): return false
 	if exercise()!="sequence":
 		if i!=anomaly():
 			a.bad+=1
@@ -443,7 +495,7 @@ func hit_piece(i:int) -> bool:
 
 func work_tick(dt:float) -> bool:
 	var a=s.pilot.shift
-	if not a or not a.speed or dt<=0: return false
+	if not a or fishing() or not a.speed or dt<=0: return false
 	a.elapsed+=dt*a.speed*60.0/SECONDS_PER_HOUR
 	if a.elapsed>=a.duration:
 		commit_shift()
@@ -457,7 +509,7 @@ func work_tick(dt:float) -> bool:
 var receipt={}
 func commit_shift():
 	var a=s.pilot.shift
-	if not a or a.elapsed<a.duration: return
+	if not a or fishing() or a.elapsed<a.duration: return
 	var total=ticket_count()
 	var returned=escrow() if a.key=="finish" else 0
 	s.pilot.shift={}
