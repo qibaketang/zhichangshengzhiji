@@ -67,7 +67,7 @@ func reserve() -> int: return s.money+s.deposit
 func escrow() -> int: return s.contract.get("stake",0)
 func surplus() -> int:
 	# Purchases and withdrawals move principal between accounts. Only realized gains count.
-	return reserve()+s.cost_basis+escrow()-s.opening-s.period.opening_assets
+	return reserve()+s.cost_basis+escrow()+s.office.bond-s.opening-s.period.opening_assets
 func freedom(passive:int) -> bool:
 	return not outstanding() and passive>=expenses() and s.surplus_streak>=6 and reserve()>=12*expenses()
 func check_freedom(passive:int):
@@ -272,7 +272,7 @@ func settle_bills():
 	s.prepaid=0
 	s.period=Accounts.period()
 	s.period.start_due=overdue()
-	s.period.opening_assets=s.deposit+s.cost_basis+escrow()
+	s.period.opening_assets=s.deposit+s.cost_basis+escrow()+s.office.bond
 	check_freedom(dividend)
 	s.legacy_cycle=false
 	s.unread=true

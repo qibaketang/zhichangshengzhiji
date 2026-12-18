@@ -104,6 +104,14 @@ func person(index:int, back:bool, step:int, blink:bool, level:int=0, side:bool=f
 		1: pal.merge({"b":"be6044","h":"f09053","c":"863c39","n":"ffcb73","w":"9eeccc","d":"33a59d","f":"ed7047"},true)
 		2: pal.merge({"b":"2d355c","c":"20213f","h":"454d79","n":"666a9c","w":"ffcc5e","d":"dc8454","f":"f9f2ce"},true)
 		3: pal.merge({"b":"62394b","h":"a44958","n":"db7061","w":"ff9488","d":"ae4c68","f":"fff4dc"},true)
+	if level==1 and index in [1,2,3]:
+		pal.merge([{},{"b":"703957","h":"bc5b85","n":"ed9a91","c":"4e304b","w":"ffd57a","d":"e48b64"},
+			{"b":"643731","h":"a85342","c":"422331","n":"f28b60","w":"92ece4","d":"6394ce"},
+			{"b":"402655","h":"653a74","n":"be66aa","c":"282145","w":"abadff","d":"6c60ae"}][index],true)
+	elif level==2 and index in [1,2,3]:
+		pal.merge([{},{"b":"273f60","h":"385f84","n":"6dacc3","c":"252841","w":"ffe7dd","d":"c4859d"},
+			{"b":"7d7787","h":"aba8b2","n":"dbd4ce","c":"544c68","w":"6685aa","d":"38446d"},
+			{"b":"986034","h":"db9c55","n":"ffdd7a","c":"653635","w":"70ddd1","d":"377e92"}][index],true)
 	var rows=HEAD.duplicate()
 	if back:
 		rows.resize(11)

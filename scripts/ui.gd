@@ -201,7 +201,15 @@ func hud():
 		box(1132,677,377,55,GOLD if active else NAVY,true)
 		icon("case",1161,704,2)
 		txt("猎头直邀  ·  第 %d 天截止"%s.headhunt.until,1346,704,22,INK if active else GOLD,1,301)
-	if s.level:
+	if s.zone=="office":
+		var label="部门动态"
+		var ready=true
+		if not run.request_block(): label="急单邀约"
+		elif not run.office_block("late"): label="加班邀请"
+		elif not run.office_block("news"): label=run.headline()[1]
+		else: ready=false
+		button("staff",label+"   F",555,150,426,56,GOLD if ready else PAPER,"case")
+	if s.level or s.office.kind:
 		var track=hit("project",22,673,379,54)
 		box(22,673,379,54,GOLD if track else PAPER,track)
 		icon("note",52,700,2)
@@ -251,5 +259,6 @@ func toast_draw():
 		txt("成长奖励   能力点 +%d"%reward_amount,1191,245,22,GOLD)
 	if toast_time>0 and panel=="":
 		var w=clampf(FONT.get_string_size(toast,HORIZONTAL_ALIGNMENT_LEFT,-1,24).x+64,300,680)
-		box(768-w/2,153,w,57,NAVY,true)
-		txt(toast,768,180,24,LIGHT,1,w-30)
+		var y=279 if s.zone=="office" else 153
+		box(768-w/2,y,w,57,NAVY,true)
+		txt(toast,768,y+27,24,LIGHT,1,w-30)

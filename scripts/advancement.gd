@@ -1,5 +1,9 @@
 extends "res://scripts/economy.gd"
 
+const Team=preload("res://scripts/data/team.gd")
+func coworker(i:int) -> String: return Team.STAFF[s.firm][i][0]
+func trust(i:int) -> int: return s.office.bonds[s.firm][i]
+
 func firm() -> Array: return FIRMS[s.firm] if s.firm>=0 else []
 func target() -> int: return firm()[3] if s.firm>=0 else 0
 func dev() -> bool: return s.job=="dev"
@@ -13,11 +17,10 @@ func team_size() -> int: return [0,2,4,7,12][depth()] if s.track=="lead" else 0
 func expert() -> int: return depth() if s.track=="expert" else 0
 func aid() -> int: return 1+int(depth()/3.0) if team_size() and not s.team_help else 0
 func targets() -> Array:
-	if dev():
-		var goal=Professions.DEV_GOALS[mini(6,s.level)].duplicate()
-		if s.rival_win: goal[0]=ceili(goal[0]*0.75)
-		return goal
-	return Professions.GOALS[mini(3,s.level)]+[0]
+	var goal=Professions.DEV_GOALS[mini(6,s.level)].duplicate() if dev() else Professions.GOALS[mini(3,s.level)]+[0]
+	if s.rival_win: goal[0]=ceili(goal[0]*0.75)
+	if s.office.referral: goal[0]=maxi(1,goal[0]-20)
+	return goal
 func next_role() -> String:
 	if s.firm<0: return "先找一份工作"
 	if s.level==final_level(): return "已达最高职级"
@@ -84,6 +87,7 @@ func promote(track:String=""):
 		if not ready_for(track): return
 		s.track=track
 	s.level+=1
+	s.office.referral=false
 	s.rival_win=false
 	s.rival_day=0
 	s.spotlight=0
@@ -97,6 +101,7 @@ func promote(track:String=""):
 		record_ending()
 	elif dev() and s.level in [1,3,5] and not s.level in s.headhunted:
 		var other=(s.firm+1+(s.seed+s.day)%2)%3
+		if offer_active() and s.headhunt.get("client",false): other=COMPANY_IDS.find(s.headhunt.company)
 		s.headhunt={"company":COMPANY_IDS[other],"until":s.day+4}
 		s.headhunted.append(s.level)
 		log_item("猎头来信 · "+FIRMS[other][0]+" 邀你加入")
@@ -106,7 +111,7 @@ func promote(track:String=""):
 		s.rival_win=false
 		s.spotlight=s.rival_day+1
 		while (s.spotlight-1)%7>=5: s.spotlight+=1
-		log_item("主管提名你参加两日交付赛")
+		log_item("两日交付赛开赛在即 · 对手 "+coworker(2))
 
 func other_track() -> String: return "lead" if s.track=="expert" else "expert"
 func switch_block() -> String:
@@ -149,6 +154,7 @@ func sign_block(index:int,job:String) -> String:
 	return ""
 
 func remember_role():
+	s.office.merge({"referral":false,"assistant":false,"follow":"","tomorrow":0,"recent":""},true)
 	if dev():
 		s.resume_level=s.level
 		s.resume_track=s.track

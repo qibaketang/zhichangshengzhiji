@@ -1,4 +1,4 @@
-extends "res://scripts/life.gd"
+extends "res://scripts/office.gd"
 
 const Character=preload("res://scripts/data/character.gd")
 const STATS = ["money","energy","mood","skill","rep","xp"]
@@ -19,7 +19,7 @@ func configure(mode:int):
 func load_state(source:Dictionary) -> bool:
 	var state=source.duplicate(true)
 	var version=state.get("version",0)
-	if version not in [1,2,3,4,5] or not state.has_all(["day","hour","zone","pos","firm","level","money","journal","pending","result","won"]): return false
+	if version not in [1,2,3,4,5,6] or not state.has_all(["day","hour","zone","pos","firm","level","money","journal","pending","result","won"]): return false
 	if state.zone not in ["town","office","home","harbor","lane","park"] or state.firm not in [-1,0,1,2] or state.level not in range(8 if version>=3 else 5): return false
 	if state.pending not in range(-1,EVENTS.size()) or (state.firm<0 and state.zone=="office"): return false
 	if state.result not in ["","broke","fired","win"] or not state.pos is Vector2: return false
@@ -40,6 +40,8 @@ func load_state(source:Dictionary) -> bool:
 		state.period.opening_assets=state.deposit
 		state.period.start_due=state.arrears+state.late_principal+state.unpaid_interest
 		if state.arrears: state.rent_since=maxi(1,state.deadline_cash-9)
+	if version<6: state.merge(Character.office(),true)
+	if not valid_office(state): return false
 	if not state.has_all(s.keys()) or state.mode not in range(3) or not state.abilities is Array or state.abilities.size()!=5: return false
 	if state.company!="":
 		var id=COMPANY_IDS.find(state.company)
@@ -69,7 +71,7 @@ func load_state(source:Dictionary) -> bool:
 	if City.street(state):
 		var district=City.district(state)
 		state.pos=Vector2(clampf(state.pos.x,City.MARGIN,City.WIDTH[district]-City.MARGIN),City.FEET[district])
-	state.version=5
+	state.version=6
 	if not state.period is Dictionary or not state.period.has_all(Character.period().keys()) or not state.contacts is Array or state.contacts.size()!=3: return false
 	if not state.contract is Dictionary or not state.history is Array or not state.activities is Array: return false
 	if state.contract and not state.contract.has_all(["due","balance","advance","title"]): return false
@@ -126,7 +128,12 @@ func task() -> Array:
 	return pool[(s.quiz+s.seed)%pool.size()]
 func correct() -> int: return ((s.quiz+1)*17 + s.quiz*s.quiz*7 + s.seed + s.day*5 + s.level)%3
 func answer(i:int) -> String: return task()[2+(i-correct()+3)%3]
-func event() -> Array: return EVENTS[s.pending]
+func event() -> Array:
+	var item=EVENTS[s.pending]
+	if s.pending==0 and s.firm>=0:
+		item=item.duplicate()
+		item[1]=item[1].replace("小周",coworker(2))
+	return item
 func effects(a:Array) -> String:
 	var parts=[]
 	for i in 6:
@@ -253,6 +260,10 @@ func perform(id:String, choice:int=-1):
 	var units=maxi(1,target()-s.done) if id=="batch" else (2 if id=="quiz" else 1)
 	if id in ["regular","quiz","batch"] and succeeded:
 		help=0 if id=="batch" else aid()
+		if s.office.assistant:
+			units+=1
+			s.office.assistant=false
+			log_item(coworker(1)+"帮忙交付 +1 份")
 		if help:
 			s.team_help=true
 			log_item("团队自动协助交付 %d 份"%help)
@@ -285,6 +296,8 @@ func perform(id:String, choice:int=-1):
 	if id=="quiz":
 		report=desc
 		note="攻坚成功" if succeeded else "未通过 · 本次没有交付"
+	if s.clocked and s.hour>=12 and s.zone=="office" and (s.office.kind or s.office.headline==s.day):
+		s.event_today=true
 	if not s.event_today and s.hour>=12+(s.day+s.seed)%4 and s.hour<22:
 		s.event_today=true
 		if not weekend() and s.firm>=0 and (s.day+s.seed)%3!=0:
@@ -336,7 +349,7 @@ func settle():
 	settle_bills()
 	check_end()
 	report="第 %d 天   收入 %d 元   支出 %d 元   结余 %+d 元"%[s.day,s.income,s.expense,s.income-s.expense]
-	note="未达标，扣除 %d 口碑"%loss if loss else ("交付已完成" if s.paid else "休整结束")
+	note="漏交合计扣除 %d 口碑"%loss if loss else ("交付已完成" if s.paid else "休整结束")
 	if previous!=s.dismissed: note="口碑归零，已被辞退。已赚的工资保留，可重新求职。"
 	if s.deadline_cash and s.day>=s.deadline_cash and overdue()>0:
 		s.result="broke"
@@ -351,7 +364,7 @@ func settle():
 	s.hour=8
 	s.minute=0.0
 	if s.day>s.spotlight and s.rival_day and not s.rival_win:
-		log_item("交付赛结束，同事小周胜出")
+		log_item("交付赛结束，"+coworker(2)+"胜出")
 		s.rival_day=0
 		s.spotlight=0
 	if not offer_active(): s.headhunt={}
@@ -359,62 +372,10 @@ func settle():
 	for k in ["paid","team","studied","nap","side","event_today","challenge","reviewed","support","clocked","attended","sprint","patch","shifted","trained","handover","team_help"]: s[k]=false
 	for k in ["done","income","expense","challenge_score"]: s[k]=0
 	City.doorstep(s,City.COURT if homeless() else City.HOME)
+	office_morning()
+	check_end()
+	if previous!=s.dismissed: note="口碑归零，已被辞退。已赚工资保留，可重新求职。"
 
-# A contract occupies three working days and may span a weekend.
-func project_name() -> String:
-	return Tasks.PROJECTS[JOB_IDS.find(s.job)][(s.project_no+s.firm)%4]
-func project_due() -> int:
-	var d=s.day
-	var n=0
-	while n<3:
-		if (d-1)%7<5:n+=1
-		if n<3:d+=1
-	return d
-func project_reason() -> String:
-	if s.firm<0 or s.level<1: return "首次晋升后可接项目"
-	if weekend() or s.hour>=20:return "请在工作日 20:00 前办理"
-	if s.deadline:
-		if s.support:return "今天已请过外援"
-		if s.money<160:return "现金不足 160 元"
-	elif s.day<=s.cooldown:return "第 %d 天开放新委托"%(s.cooldown+1)
-	return ""
-func project_extra() -> int: return s.level*90+expert()*125 if dev() else 0
-func take_project(risk:bool):
-	if project_reason() or s.deadline:return
-	s.deadline=project_due()
-	s.project_goal=13 if risk else 9
-	s.progress=0
-	s.bonus=(750 if risk else 320)+project_extra()
-	s.penalty=24 if risk else 12
-	s.support=false
-	log_item("承接"+project_name()+" · 第 %d 天到期"%s.deadline)
-	note="已接下"+project_name()+"，截止第 %d 天"%s.deadline
-func hire_support():
-	if not s.deadline or project_reason():return
-	s.support=true
-	cash(-160)
-	log_item("请外援协作  -160 元")
-	note="外援到位，项目进度 +2"
-	progress_project(2)
-	if s.deadline==0: note=notice
-func progress_project(points:int):
-	if s.deadline==0:return
-	s.progress+=points
-	if s.progress<s.project_goal:return
-	var xp=60 if s.project_goal==13 else 28
-	s.xp+=xp
-	cash(s.bonus)
-	s.rep=mini(100,s.rep+6)
-	notice="项目验收！奖金 +%d 元   绩效 +%d   口碑 +6"%[s.bonus,xp]
-	log_item(project_name()+"验收  +%d 元"%s.bonus)
-	s.completed+=1
-	close_project()
-func close_project():
-	s.cooldown=maxi(s.day,s.deadline)
-	s.deadline=0
-	s.project_no+=1
+
 func loss_tonight() -> int:
 	return (25 if due() else 0)+(s.penalty if s.deadline==s.day else 0)
-func project_brief() -> String:
-	if s.deadline: return "项目 %d/%d  ·  第 %d 天截止"%[s.progress,s.project_goal,s.deadline]
-	return "项目委托  ·  已完成 %d 项"%s.completed

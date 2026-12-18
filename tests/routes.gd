@@ -26,7 +26,7 @@ func migrations():
 		var next=Career.new()
 		check(next.load_state(now.s) and next.s==now.s,"idempotent save")
 	var future=Career.new().s
-	future.version=6
+	future.version=7
 	check(not Career.new().load_state(future),"future version")
 	var corrupt=Career.new().s
 	corrupt.resume_level=5

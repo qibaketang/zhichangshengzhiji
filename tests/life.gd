@@ -243,7 +243,7 @@ func migrate():
 	check(r.s.money==800 and r.s.last.fee==100 and not r.s.legacy_cycle,"old payday preserved")
 	r.s.unread=false
 	r.settle()
-	check(r.s.money==750 and r.s.version==5,"nightly charges after migration")
+	check(r.s.money==750 and r.s.version==6,"nightly charges after migration")
 
 
 # Play the real career, keep working after partner, save the earned income and retire.

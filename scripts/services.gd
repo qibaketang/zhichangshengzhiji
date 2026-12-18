@@ -162,20 +162,22 @@ func work_panel():
 			primary("punch","上班打卡   "+run.time_label(),top+328,"case")
 			action_row("batch",top+411,"bolt","   /   含自动打卡，完成今日指标")
 		return
-	action_row("regular",top+78,"case","   /   自动完成，交付 %d 份"%(1+run.aid()))
-	action_row("quiz",top+172,"note","   /   "+Career.Professions.JOBS[s.job][2]+"，答对交付 %d 份"%(2+run.aid()+int(run.expert()>0)))
+	action_row("regular",top+78,"case","   /   自动完成，交付 %d 份"%(1+run.aid()+int(s.office.assistant)))
+	action_row("quiz",top+172,"note","   /   "+Career.Professions.JOBS[s.job][2]+"，答对交付 %d 份"%(2+run.aid()+int(s.office.assistant)+int(run.expert()>0)))
 	var why=run.reason("quiz")
 	if run.dev():
 		row("link_intro","链路联调   /   旋转线路，连通两端","研发限时挑战    2 小时    成功额外绩效 +25    与技术评审二选一" if not why else why,top+266,"bolt",GOLD,why!="")
 	else:
 		row("fast",["核对工单","校对色号","核对凭证"][s.firm]+"   /   限时挑战","核对 6 组编号，消耗 2 小时，成功交付 2 份、额外绩效 +15" if not why else why,top+266,"star",GOLD,why!="")
 	var tip="两种攻坚每天任选一次。"
-	if run.contest(): tip="交付赛！今天交满 %d 份，额外奖励 400 元和 45 绩效。"%(run.target()+1)
+	if run.contest(): tip="和"+run.coworker(2)+"比赛！今天交满 %d 份，额外奖励 400 元和 45 绩效。"%(run.target()+1)
 	elif run.team_size(): tip="下属 %d 人，今天剩余自动协助 %d 份。"%[run.team_size(),run.aid()]
 	elif run.expert(): tip="专家加成已生效，攻坚成功后多交 1 份。"
 	action_row("batch",top+360,"bolt","   /   完成剩余指标")
 	txt(tip,768,top+484,21,BLUE,1)
-	txt("当前绩效 %d    专业 %d    口碑 %d"%[s.xp,s.skill,s.rep],768,top+534,22,GREEN,1)
+	txt("绩效 %d    专业 %d    口碑 %d"%[s.xp,s.skill,s.rep],dialog_x+32,top+539,22,GREEN)
+	var label="晨会急单" if not run.request_block() else ("处理消息" if not run.office_block("news") else "部门动态")
+	button("brief" if not run.request_block() else "staff",label+"   F",dialog_x+440,top+511,308,54,GOLD,"flag")
 
 func sprint_panel():
 	dialog(["核对工单","校对色号","核对凭证"][s.firm]+"    /    限时攻坚","star",528,800,false)

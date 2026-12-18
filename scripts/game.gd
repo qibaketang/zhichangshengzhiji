@@ -1,6 +1,6 @@
 extends "res://scripts/front.gd"
 
-var save_path = "user://streetlife.save"
+var save_path = "user://office_days.save"
 var testing=false
 var bgm=AudioStreamPlayer.new()
 var fx=AudioStreamPlayer.new()
@@ -29,6 +29,7 @@ func _ready():
 		if music and not testing and DisplayServer.get_name()!="headless": bgm.play()
 	show_panel("title")
 	if not testing and "--stroll" in OS.get_cmdline_user_args(): preview_street()
+	if not testing and "--office" in OS.get_cmdline_user_args(): preview_office()
 	get_tree().auto_accept_quit=false
 
 func _exit_tree():
@@ -63,7 +64,7 @@ func restore():
 		locked=true
 		var data=read_file(path)
 		if not data: continue
-		if not data.state.get("version",0) is int or data.state.get("version",0)>5: return
+		if not data.state.get("version",0) is int or data.state.get("version",0)>6: return
 		if not run.load_state(data.state): continue
 		locked=false
 		from_backup=path!=save_path
@@ -74,9 +75,9 @@ func restore():
 		if data.get("full",false): get_window().mode=Window.MODE_FULLSCREEN
 		return
 	if not locked:
-		for path in ["user://comeback.save","user://comeback.save.bak","user://career_paths.save","user://career_paths.save.bak","user://first_month.save","user://first_month.save.bak","user://harbor.save","user://harbor.save.bak"]:
+		for path in ["user://streetlife.save","user://streetlife.save.bak","user://comeback.save","user://comeback.save.bak","user://career_paths.save","user://career_paths.save.bak","user://first_month.save","user://first_month.save.bak","user://harbor.save","user://harbor.save.bak"]:
 			var old=read_file(path)
-			if old and old.state.get("version") in [1,2,3,4] and Career.new().load_state(old.state):
+			if old and old.state.get("version") in [1,2,3,4,5] and Career.new().load_state(old.state):
 				legacy=old.state
 				break
 
@@ -238,6 +239,7 @@ func allocate(state:Dictionary,i:int,amount:int):
 	state.abilities[i]+=amount
 
 func preview_street():
+	office_demo=false
 	if not preview: stored_run=run
 	preview=true
 	started=true
@@ -254,6 +256,7 @@ func preview_street():
 	notify_user("按 A / D 沿街走    Shift 跑步    M 查看地图")
 
 func preview_rent():
+	office_demo=false
 	stroll=false
 	rent_demo=true
 	if not preview: stored_run=run
@@ -274,6 +277,7 @@ func preview_rent():
 	show_panel("today")
 
 func preview_branch():
+	office_demo=false
 	stroll=false
 	rent_demo=false
 	if not preview: stored_run=run
@@ -294,6 +298,27 @@ func preview_branch():
 	reward_time=0
 	show_panel("branch")
 
+func preview_office():
+	stroll=false
+	rent_demo=false
+	office_demo=true
+	if not preview: stored_run=run
+	preview=true
+	started=true
+	run=Career.new(44)
+	run.join_company(0,"dev")
+	s=run.s
+	s.merge({"day":3,"hour":9,"speed":1,"money":420,"opening":1120,"energy":85,"debt":4400,
+		"clocked":true,"trial":false,"prepaid":600,"billed_day":2,"wages":2,"base_pay":1460,
+		"perf_pay":240,"zone":"office","pos":Vector2(727,625),"badges":["trial"],"skill":4,"xp":41},true)
+	s.period.merge({"living":100,"principal":600,"paid":700},true)
+	s.office.bonds[0]=[2,1,1]
+	s.journal.clear()
+	run.log_item("明晚交租 · 还差 680 元，办公室有急单")
+	last_points=s.points
+	reward_time=0
+	show_panel("brief")
+
 func front_action(id:String) -> bool:
 	if id.begins_with("plus") or id.begins_with("minus"):
 		var state=draft.s if panel=="creator" else s
@@ -304,6 +329,7 @@ func front_action(id:String) -> bool:
 		draft.configure(id.right(1).to_int())
 		return true
 	match id:
+		"office_demo": preview_office()
 		"preview": preview_branch()
 		"stroll": preview_street()
 		"survival": preview_rent()
@@ -312,6 +338,7 @@ func front_action(id:String) -> bool:
 			run=stored_run
 			s=run.s
 			preview=false
+			office_demo=false
 			stroll=false
 			rent_demo=false
 			started=false
@@ -583,9 +610,48 @@ func life_click(id:String) -> bool:
 		_: return false
 	return true
 
+func office_action(id:String) -> bool:
+	if s.firm<0 or s.zone!="office": return false
+	if id=="staff":
+		show_panel("staff")
+	elif id=="to_work":
+		show_panel("work")
+	elif id=="brief":
+		if not run.request_block(): show_panel("brief")
+		else: show_panel("staff")
+	elif id.begins_with("talk_"):
+		conversation=id.substr(5)
+		if panel=="" and conversation=="0" and not run.request_block():
+			show_panel("brief")
+		elif panel=="" and conversation=="0" and not run.office_block("late"):
+			conversation="late"
+			show_panel("talk")
+		elif panel=="" and not run.office_block("news") and int(conversation)==run.headline()[0]:
+			conversation="news"
+			show_panel("talk")
+		else: show_panel("talk")
+	elif id.begins_with("bid_") and panel=="brief":
+		if run.accept_request(id.substr(4)):
+			office_reply="已接下急单" if s.deadline else "今天不接单"
+			show_panel("office_summary")
+			persist()
+	elif id.begins_with("decide") and panel=="talk":
+		office_reply=run.office_scene(conversation)[1]
+		if run.decide(conversation,id.right(1).to_int()):
+			run.check_end()
+			if s.firm<0:
+				required_panel()
+				notify_user(run.note)
+			else:
+				play("bonus")
+				show_panel("office_summary")
+			persist()
+	else: return false
+	return true
+
 func activate(id:String):
 	play()
-	if front_action(id) or career_action(id) or life_click(id) or handle_app(id): return
+	if front_action(id) or office_action(id) or career_action(id) or life_click(id) or handle_app(id): return
 	if id.begins_with("go") and id.length()==3:
 		show_panel("")
 		walk_to(id.right(1).to_int())
@@ -620,7 +686,7 @@ func activate(id:String):
 		"close","next": required_panel()
 		"mission": select_goal()
 		"project":
-			if s.level>=1: show_panel("project")
+			if s.level>=1 or s.office.kind: show_panel("project")
 		"support","stretch","standard":
 			if run.project_reason(): return
 			if id=="support": run.hire_support()
@@ -697,10 +763,15 @@ func _input(event):
 			elif panel=="": activate("settings")
 			elif panel=="restart": activate("cancel")
 			elif panel not in ["ending","event"]: activate("close")
+		elif k==KEY_F and panel in ["work","meeting","lounge","project"] and s.zone=="office":
+			activate("staff")
 		elif panel=="":
 			match k:
 				KEY_E,KEY_ENTER,KEY_SPACE: activate("interact")
 				KEY_J: activate("mission")
+				KEY_F:
+					if s.zone=="office": activate("staff")
+					else: notify_user("进公司后按 F 查看部门动态")
 				KEY_P: activate("project")
 				KEY_C: activate("profile")
 				KEY_K: activate("skills")
@@ -725,7 +796,7 @@ func _input(event):
 				if focus>=0 and focus<hits.size(): activate(hits[focus][0])
 				elif panel=="title": activate("resume" if existing else "begin")
 				elif panel=="story": activate("page")
-				elif panel in ["morning","promoted","feedback","receipt"]: activate("next")
+				elif panel in ["morning","promoted","feedback","receipt","office_summary"]: activate("next")
 				else: focus=1 if hits[0][0]=="close" and hits.size()>1 else 0
 			elif k>=KEY_1 and k<=KEY_5:
 				var index=k-KEY_1+(1 if hits[0][0]=="close" else 0)

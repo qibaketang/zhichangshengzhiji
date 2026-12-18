@@ -95,7 +95,10 @@ func profile_panel():
 		var skill="架构或协作" if not s.track else ("架构" if s.track=="expert" else "协作")
 		info="晋升还需要"+skill+" Lv.%d，当前架构 Lv.%d、协作 Lv.%d。"%[g[3],run.skill_rank("architecture"),run.skill_rank("team")]
 	txt(info,x,top+321,23,BLUE)
-	if s.rival_win: txt("主管破格推荐 · 所需绩效已降低 25%",768,top+463,20,GREEN,1)
+	var reductions=[]
+	if s.rival_win: reductions.append("交付赛胜出 · 绩效门槛 -25%")
+	if s.office.referral: reductions.append("负责人推荐 · 绩效门槛 -20")
+	if reductions: txt("    /    ".join(reductions),768,top+463,20,GREEN,1)
 	box(x,top+359,858,74,NAVY)
 	var caption="工作、复盘和进修都会带来成长。"
 	if run.team_size(): caption="团队 %d 人   ·   今天还可自动协助 %d 份交付。"%[run.team_size(),run.aid()]
@@ -180,13 +183,15 @@ func career_dialog():
 			txt("原月薪 ¥ "+money(run.salary())+"     新月薪 ¥ "+money(salary),x,top+23,29,GREEN if salary>=run.salary() else RED)
 			txt("转入"+Tracks.JOBS[chosen_job][0]+" · "+Tracks.role(run.candidate_level(chosen_job),run.candidate_track(chosen_job),chosen_job),x,top+90,26)
 			txt("已赚工资 %d 元、技能、资产和研发履历均保留。"%run.accrued(),x,top+159,23)
-			txt("今日已出勤，下个工作日开始。" if s.attended else "签约后可直接前往新工位。",x,top+208,23,BLUE)
+			var tip="今日已出勤，下个工作日开始。" if s.attended else "签约后可直接前往新工位。"
+			if s.office.follow or s.office.referral: tip="换岗后原部门的待兑现承诺和推荐失效，同事信任保留。"
+			txt(tip,x,top+208,23,BLUE)
 			txt("免试用，直接转正。" if run.is_invitation(selected,chosen_job) else "首日达标转正。设计与金融从实习生起步。",x,top+257,23,BLUE)
 			duo("jobs","保留原职","sign","确认签约",top+319)
 		"resign_info":
 			dialog("确认离职","case",401,758,false)
 			txt("已赚工资、资产和技能都会保留。",768,top+27,25,INK,1)
-			txt("研发履历可在下次入职研发岗时恢复，猎头加薪失效。",768,top+87,22,BLUE,1)
+			txt("换岗后原部门的待兑现承诺和推荐失效，同事信任保留。" if s.office.follow or s.office.referral else "研发履历可在下次入职研发岗时恢复，猎头加薪失效。",768,top+87,22,BLUE,1)
 			if s.deadline or s.shifted: primary("jobs","有在手项目，须先结束" if s.deadline else "今日已转职，明天再来",top+197)
 			else: duo("jobs","保留职位","resign","确认离职",top+197)
 		"switch_info":

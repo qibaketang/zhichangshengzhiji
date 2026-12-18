@@ -72,7 +72,7 @@ func actor(pos:Vector2,idx:int,walk:bool,left:bool,back:bool,zoom:float,t:float)
 	draw_set_transform(pos.round(),0,Vector2(-1,1) if left else Vector2.ONE)
 	slab(-w*0.46,-7,w*0.92,13,Color("392b464f"),4)
 	slab(-w*0.26,-5,w*0.52,8,Color("35263e66"),3)
-	var sprite=px.person(hero_id() if idx==0 else idx,back,footstep,fmod(t+idx,4.25)>4.08,s.level if idx==0 else 0,City.street(s) and walk)
+	var sprite=px.person(hero_id() if idx==0 else idx,back,footstep,fmod(t+idx,4.25)>4.08,s.level if idx==0 else (s.firm if s.zone=="office" else 0),City.street(s) and walk)
 	draw_texture_rect(sprite,Rect2(-w*0.5,-h+zoom*2-lift,w,h),false)
 	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 
@@ -124,22 +124,17 @@ func scenery():
 	draw_texture_rect(STUDIO if s.zone=="office" and run.studio() else BACKGROUNDS[s.zone],Rect2(0,0,1536,864),false)
 	if s.zone=="office" and s.hour>=17: fill(0,0,1536,864,Color("fb773132"))
 	if s.zone=="home" and s.hour<16: fill(0,0,1536,864,Color("fff7d11a"))
+	var colleagues=[]
 	if s.zone=="office" and not run.weekend() and s.hour<20:
-		var wave=sin(clock*0.54)
 		var occupied=[s.pos.x] if s.pos.y<638 else []
-		var bx=coworker_x((1092 if s.hour in [12,13] else 705)+wave*134,occupied)
-		actor(Vector2(bx,517),2,abs(wave)<0.93,cos(clock*0.54)<0,false,3.0,clock)
-		if s.hour<18: actor(Vector2(coworker_x(1317 if s.hour<14 else 988,occupied),534),3,false,true,s.hour>=14,3.15,clock*0.85)
+		for i in 3:
+			var bx=coworker_x([971,465,1370][i]+sin(clock*0.48+2*i)*16,occupied)
+			colleagues.append(bx)
+			actor(Vector2(bx,534),Career.Team.FACES[i],false,bx>768,false,3.1,clock+i)
 		if run.team_size()>0 and s.hour<18:
 			for j in mini(3,int(run.team_size()/2.0)):
-				var dx=coworker_x(414+j*256+sin(clock+j)*34,occupied)
-				actor(Vector2(dx,549),1+j,true,false,true,2.45,clock+j)
-		if panel=="" and s.level>0 and fmod(clock,13.0)<4.0:
-			var greeting="辛苦了，"+run.title()+"！"
-			if run.team_size(): greeting=run.title()+"，任务已分配！"
-			elif run.expert(): greeting="能请您指导架构吗？"
-			slab(bx-144,403,288,40,INK)
-			txt(greeting,bx,423,20,LIGHT,1,266)
+				var dx=coworker_x(135+j*490+sin(clock+j)*34,occupied)
+				actor(Vector2(dx,516),1+j,true,false,true,2.4,clock+j)
 	if panel=="working":
 		actor(Vector2(251,545),0,false,false,true,4.15,clock)
 		for i in 3: icon("star",217+i*34,391-abs(sin(clock*6+i))*30,1.8)
@@ -165,7 +160,14 @@ func scenery():
 		txt(title,x+17,y-1,24,INK if active else LIGHT,1)
 		if i<spots().size()-1:
 			icon("arrow",x,y+35,1.5)
-	if panel=="": controls()
+	if panel=="":
+		for i in colleagues.size():
+			var x=colleagues[i]
+			var hov=hit("talk_"+str(i),x-62,420,124,153)
+			var alert=(i==0 and (not run.request_block() or not run.office_block("late"))) or (not run.office_block("news") and run.headline()[0]==i)
+			slab(x-63,535,126,38,INK,4)
+			txt(run.coworker(i)+(" !" if alert else ""),x,553,21,GOLD if alert or hov else LIGHT,1)
+		controls()
 func controls():
 	var near=nearby()
 	var hint="WASD 移动   E 互动   H 指南"

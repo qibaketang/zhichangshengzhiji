@@ -130,6 +130,6 @@ func start():
 		data.zone=location[0]
 		data.pos=Vector2(location[1],location[2])
 		var upgraded=Career.new()
-		check(upgraded.load_state(data) and upgraded.s.version==5 and City.distance(upgraded.s,location[3])<1 and data.version==4,"old district")
+		check(upgraded.load_state(data) and upgraded.s.version==6 and City.distance(upgraded.s,location[3])<1 and data.version==4,"old district")
 	print("STREET CHECKS ",checks," FAILURES ",failed)
 	quit(1 if failed else 0)

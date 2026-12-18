@@ -101,7 +101,7 @@ func _initialize():
 	r=Career.new()
 	verify(r.load_state(state) and r.s.debt==0 and r.s.money==340 and r.s.company=="yuanwan","legacy balances")
 	verify(r.s.pending==3 and r.s.deadline==9 and r.s.progress==4,"legacy event and project")
-	state.version=6
+	state.version=7
 	verify(not r.load_state(state),"reject future version")
 	print("MONTH FAILURES ",failed)
 	quit(failed)

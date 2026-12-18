@@ -137,6 +137,7 @@ func bank_panel():
 	var hint="2、6 日还本    4 日交租    7 日发薪，付月息 2%    逾期本金罚息 5%"
 	if s.legacy_cycle: hint="旧档过渡月，7 日一次性结算。下月开始分日扣款。"
 	elif run.overdue(): hint="逾期款已从预测余额扣除，最迟在第 %d 天睡前补齐。"%s.deadline_cash
+	elif s.office.bond: hint="急单保证金 %d 元已付，现金预测不含返款。"%s.office.bond
 	elif run.escrow(): hint="大单垫款 %d 元已付，预测不含返款。交付成功后会更新。"%run.escrow()
 	elif s.contract: hint="按未交付估算，已预留 350 元退款。交付成功后会更新。"
 	txt(hint,768,top+63,21,BLUE,1)
@@ -185,7 +186,7 @@ func fund_panel():
 	dialog("资产经营    /    晴湾成长基金","chart",692,822)
 	var x=dialog_x+33
 	txt("现金 ¥ "+money(s.money),x,top+14,25)
-	txt("净资产 ¥ "+money(run.reserve()+s.fund+run.escrow()-run.outstanding()),x+752,top+14,25,BLUE,2)
+	txt("净资产 ¥ "+money(run.reserve()+s.fund+run.escrow()+s.office.bond-run.outstanding()),x+752,top+14,25,BLUE,2)
 	box(x,top+68,756,128,NAVY)
 	txt("持有市值  ¥ "+money(s.fund),768,top+105,31,GOLD,1)
 	txt("投入 %s 元    持仓盈亏 %+d 元    昨晚涨跌 %+d 元"%[money(s.cost_basis),s.fund-s.cost_basis,s.fund_change],768,top+159,22,LIGHT,1)
