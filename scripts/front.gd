@@ -58,13 +58,14 @@ func draw_front():
 			logo("都市职场",91,174+bob,108,LIGHT)
 			logo("逆袭记",145,307+bob,132,GOLD)
 			slab(128,399,367,44,INK)
-			txt("晴 湾 市   /   职 场 风 云",310,420,22,LIGHT,1)
+			txt("晴 湾 市   /   云 帆 试 点",310,420,22,LIGHT,1)
 			icon("star",88,332,4)
 			icon("star",566,247,2)
+			button("pilot","云帆科技    /    生存试点",120,454,392,64,GOLD,"bolt")
 			if existing or legacy:
-				button("resume" if existing else "begin","继续旅程" if existing else "新的旅程",134,488,355,74,GOLD,"flag",locked)
-				button("begin" if existing else "inherit","新的旅程" if existing else "继承旧档",134,578,355,66,PAPER,"case",locked)
-			else: button("begin","开始游戏",134,552,355,82,GOLD,"flag",locked)
+				button("resume" if existing else "begin","继续旅程" if existing else "新的旅程",134,526,355,56,PAPER,"flag",locked)
+				button("begin" if existing else "inherit","新的旅程" if existing else "继承旧档",134,589,355,56,PAPER,"case",locked)
+			else: button("begin","标准旅程",134,548,355,77,PAPER,"flag",locked)
 			button("office_demo","职场风云",31,739,152,55,GOLD,"case")
 			button("stroll","街区漫游",194,739,152,55,PAPER,"pin")
 			button("survival","房租挑战",357,739,152,55,PAPER,"coin")
@@ -72,7 +73,7 @@ func draw_front():
 			button("music","音乐 "+("开" if music else "关"),134,659,170,61,PAPER,"cup")
 			button("quit","退出",318,659,171,61,PAPER,"moon")
 			slab(122,805,385,38,Color("1c203dda"),3)
-			txt("v0.6.0   /   四种体验均不写入存档",314,824,20,LIGHT,1)
+			txt("v0.7.0   /   四种体验均不写入存档",314,824,20,LIGHT,1)
 			if locked:
 				box(359,721,818,80,NAVY)
 				txt("存档版本不兼容或文件损坏。已停止写入，请保留原档。",768,760,24,GOLD,1)
@@ -91,7 +92,7 @@ func draw_front():
 		"creator": creator_panel()
 
 func creator_panel():
-	dialog("晴湾市   /   新居民登记","flag",702,1116,false)
+	dialog("云帆科技   /   试点入职登记" if draft is Yunfan else "晴湾市   /   新居民登记","flag",702,1116,false)
 	var d=draft.s
 	var p=draft.plan()
 	fill(767,191,3,443,Color("d9b484"))

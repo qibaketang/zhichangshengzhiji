@@ -35,7 +35,8 @@ func show_offer(id:String,y:int,ico:String):
 	var a=run.activity(id)
 	var why=run.unavailable(a)
 	var title=a.name+"    ·    %d 小时"%a.hours+"    /    最晚 %02d:00 开始"%(a.until-a.hours)
-	if id=="signed": title=a.name
+	if pilot() and id in ["pickup","express"]: title=a.name+"   ·   "+("45 分钟内送达" if id=="pickup" else "100 分钟内送两站")
+	elif id=="signed": title=a.name
 	elif id=="contract" and s.level>=2: title+="   · 可选大单"
 	var sub=activity_stats(a)
 	if why: sub=why+"    "+sub
@@ -85,15 +86,16 @@ func activity_panel():
 	dialog(a.name,"flag",607 if compare else 501,786)
 	var x=dialog_x+38
 	paragraph(a.story,x,top+20,709,24)
-	txt("耗时 %d 小时    %s    >    %02d:%02d"%[a.hours,run.time_label(),s.hour+a.hours,int(s.minute)],x,top+130,25,INK)
+	txt("先取货，到指定地点交给顾客后再收款。" if pilot() and offer_id in ["pickup","express"] else "耗时 %d 小时    %s    >    %02d:%02d"%[a.hours,run.time_label(),s.hour+a.hours,int(s.minute)],x,top+130,25,INK)
 	rule(top+166)
 	txt(activity_stats(a),x,top+211,24,GREEN,0,708)
 	var detail="完成后现金 ¥ %s    剩余体力 %d"%[money(s.money+a.cash),clampi(s.energy+a.energy,0,100)]
+	if pilot() and offer_id in ["pickup","express"]: detail="送达后结算，路费自理。每天只能接一份外快。"
 	if a.npc>=0: detail+="    "+Career.PEOPLE[a.npc]+" 交情 %d / 3"%mini(3,s.contacts[a.npc]+1)
 	txt(detail,x,top+267,22,BLUE,0,705)
 	if compare:
 		var other="tender" if offer_id=="contract" else "contract"
-		var hint="看看加急大单   /   垫资 %d 元，可赚 %d 元"%[run.stake(),run.premium_fee()] if other=="tender" else "返回普通委托   /   先收 350 元"
+		var hint="看看加急大单   /   垫资 %d 元，可赚 %d 元"%[run.stake(),run.premium_fee()] if other=="tender" else "返回普通委托   /   先收 %d 元"%run.contract_advance()
 		button("act_"+other,hint,x,top+313,710,58,Color("ffcca2"),"case")
 	var why=run.unavailable(a)
 	var y=top+(403 if compare else 313)
@@ -109,18 +111,18 @@ func market_panel():
 		var y=top+71+80*i
 		txt(["进货量","单价"][i],x,y+28,24,INK)
 		for j in 3:
-			var v=[[12,24,40],[20,25,32]][i][j]
+			var v=[[12,24,40],Yunfan.MARKET_PRICES if pilot() else [20,25,32]][i][j]
 			var active=(stock if not i else price)==v
 			button(("stock_" if not i else "price_")+str(v),str(v)+(" 份" if not i else " 元"),x+126+j*228,y,212,56,GOLD if active else LIGHT)
 	var low=maxi(0,run.demand(price)-8)
 	var high=run.demand(price)+8
 	var cost=stock*12
-	var worst=mini(stock,low)*price-cost
+	var worst=mini(mini(stock,8) if pilot() else stock,low)*price-cost
 	var best=mini(stock,high)*price-cost
 	box(x,top+245,802,148,NAVY)
 	txt("预计需求  %d ～ %d 份      进货款 ¥ %d"%[low,high,cost],768,top+277,24,LIGHT,1)
 	txt("预计赚 %d 元"%best if worst==best else "预计盈亏   %+d  ～  %+d 元"%[worst,best],768,top+325,32,GOLD if worst<0 else CYAN,1)
-	txt("阿棠带客 +%d 份     熟客 +%d 份     提价会减少订单"%[s.contacts[0]*3,mini(5,s.sales)],768,top+367,21,LIGHT,1)
+	txt("基础备餐 8 份，每完成一单多备 4 份。剩货作废，需看客流。" if pilot() else "阿棠带客 +%d 份     熟客 +%d 份     提价会减少订单"%[s.contacts[0]*3,mini(5,s.sales)],768,top+367,21,LIGHT,1)
 	txt("17:00 开市    最晚 19:00 开摊    耗时 3 小时    体力 -24",768,top+438,23,BLUE,1)
 	var why=run.trading_block(stock)
 	var label="等到 17:00 再摆摊，20:00 收工" if s.hour<17 else "进货并摆摊    /    %02d:%02d 收工"%[s.hour+3,int(s.minute)]
@@ -139,7 +141,7 @@ func bank_panel():
 	elif run.overdue(): hint="逾期款已从预测余额扣除，最迟在第 %d 天睡前补齐。"%s.deadline_cash
 	elif s.office.bond: hint="急单保证金 %d 元已付，现金预测不含返款。"%s.office.bond
 	elif run.escrow(): hint="大单垫款 %d 元已付，预测不含返款。交付成功后会更新。"%run.escrow()
-	elif s.contract: hint="按未交付估算，已预留 350 元退款。交付成功后会更新。"
+	elif s.contract: hint="按未交付估算，已预留 %d 元退款。交付成功后会更新。"%run.contract_advance()
 	txt(hint,768,top+63,21,BLUE,1)
 	slab(x,top+99,876,45,NAVY)
 	var columns=[x+76,x+321,x+564,x+790]
@@ -152,7 +154,7 @@ func bank_panel():
 		txt("+%s"%money(item.pay) if item.pay else "—",columns[1],y,22,GREEN,1)
 		txt("−"+money(item.cost),columns[2],y,22,RED,1)
 		txt(money(item.left),columns[3],y,23,RED if item.left<0 else INK,1)
-	txt("只计已赚工资，不含新罚息。待发 %d 元，短借待还 %d 元。"%[run.accrued(),s.period.bridge],768,top+427,21,BLUE,1)
+	txt("已还本金 %s / %s    ·    今日餐费 ¥ %d    ·    预测未含未来餐费"%[money(s.pilot.debt_start-s.debt),money(s.pilot.debt_start),s.pilot.food_cost] if pilot() else "只计已赚工资，不含新罚息。待发 %d 元，短借待还 %d 元。"%[run.accrued(),s.period.bridge],768,top+427,21,BLUE,1)
 	var amount=run.overdue() if run.overdue() else run.repayable()
 	var actions=[["repay200","还 200",mini(s.money,run.repayable())<200],
 		["repay"+str(amount),"补缴逾期" if run.overdue() else "尽额还款",amount==0 or not s.money],["finance","预支与短借",false],
@@ -174,11 +176,12 @@ func nights_panel():
 	primary("bank","返回银行",top+455)
 
 func finance_panel():
-	dialog("临时周转    /    每月各一次","coin",518,779)
+	dialog("临时周转    /    每月二选一" if pilot() else "临时周转    /    每月各一次","coin",518,779)
 	var cap=run.salary_limit()
 	txt("现金 ¥ %s    已赚工资 %d 元    已预支 %d 元"%[money(s.money),run.gross(),s.period.advance],768,top+16,24,INK,1)
-	row("advance_pay","预支 %d 元"%cap if cap else "暂无可预支工资","可提前领取已赚工资的 60%，最多 3,000 元，发薪时抵扣。",top+75,"case",GOLD,not cap)
-	row("bridge","短借 800 元","立即到账，7 日自动归还 880 元。未还部分计入逾期。",top+171,"coin",LIGHT,run.weekday()==6 or s.period.bridge>0)
+	row("advance_pay","预支 %d 元"%cap if cap else "暂无可预支工资","可领已赚工资的 25%，上限 450 元，发薪时抵扣。" if pilot() else "可提前领取已赚工资的 60%，最多 3,000 元，发薪时抵扣。",top+75,"case",GOLD,not cap)
+	if pilot(): row("bridge","短借 400 元","立即到账，7 日还 480 元。办理后当月不能再预支。",top+171,"coin",LIGHT,run.weekday()==6 or s.period.bridge>0 or s.period.advance>0)
+	else: row("bridge","短借 800 元","立即到账，7 日自动归还 880 元。未还部分计入逾期。",top+171,"coin",LIGHT,run.weekday()==6 or s.period.bridge>0)
 	txt("7 日停止办理。点击可用选项即到账。",768,top+291,22,RED,1)
 	primary("bank","返回银行",top+331)
 

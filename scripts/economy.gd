@@ -205,6 +205,8 @@ func unlock(key:String,label:String):
 func settle_month():
 	if weekday()==6: settle_bills()
 
+func grace_days() -> int: return 2 if s.mode==2 else GRACE
+
 func settle_bills():
 	if s.billed_day>=s.day or s.closed>=month(): return
 	s.billed_day=s.day
@@ -246,7 +248,7 @@ func settle_bills():
 		s.unpaid_interest+=late
 		p.late+=late
 		log_item("本期本金未足额 · 罚息 %d 元"%late)
-	if overdue()>0 and not s.deadline_cash: s.deadline_cash=s.day+(2 if s.mode==2 else GRACE)
+	if overdue()>0 and not s.deadline_cash: s.deadline_cash=s.day+grace_days()
 	s.day_log="昨晚实扣 %d 元    余额 %d 元"%[paid,s.money]
 	if charge: s.day_log="委托违约，退回 %d 元，口碑 -10"%charge
 	if forfeited: s.day_log="大单逾期，损失垫款 %d 元，口碑 -10"%forfeited

@@ -1,0 +1,242 @@
+extends SceneTree
+const Yunfan=preload("res://scripts/yunfan.gd")
+const Standard=preload("res://scripts/career.gd")
+const City=preload("res://scripts/data/city.gd")
+var failed=0
+var count=0
+
+func check(ok,desc):
+	count+=1
+	if not ok:
+		if failed<25: printerr("FAIL ",desc)
+		failed+=1
+
+func fresh(seed_value=8):
+	var r=Yunfan.new(seed_value)
+	r.begin()
+	return r
+
+func office(r):
+	r.s.zone="office"
+	r.s.pos=Vector2(768,642)
+	r.punch()
+
+func answer(r):
+	var a=r.s.pilot.shift
+	if r.exercise()=="sequence":
+		for i in a.order: check(r.hit_piece(i),"piece")
+	else: check(r.hit_piece(r.anomaly()),"choice")
+
+func finish(r,key,price=18,stock=12):
+	if not r.begin_shift(key,r.correct(),stock,price):
+		check(false,"failed start "+key+" on day "+str(r.s.day)+" energy "+str(r.s.energy)+" hunger "+str(r.hunger()))
+		return
+	var tickets=r.ticket_count()
+	for i in tickets:
+		answer(r)
+		r.work_tick(11.25)
+	check(not r.s.pilot.shift and r.receipt.good==tickets,"shift finished")
+	if r.s.pending>=0: r.respond(1 if r.event()[3][1]+r.s.money>=0 else 0)
+
+func clock_and_save():
+	var r=fresh()
+	var s=r.s
+	check(s.money==720 and s.debt==22000 and r.salary()==3650 and r.target()==3,"starting plan")
+	check(not r.join_company(1,"dev") and not r.join_company(2,"finance"),"employer isolation")
+	check(not Standard.new().load_state(s) and not Yunfan.new().load_state(Standard.new().s),"save isolation")
+	check(r.schedule()[3].left==-1130 and r.schedule()[1].left==120,"food is not billed twice")
+	r.advance(45)
+	check(s.hour==9 and r.hunger()==56,"clock")
+	office(r)
+	check(r.begin_shift("regular"),"regular")
+	answer(r)
+	r.work_tick(11.25)
+	check(r.exercise()=="debug","alternate task")
+	r.hit_piece((r.anomaly()+1)%5)
+	check(not r.hit_piece(r.anomaly()),"no second guess")
+	s.pilot.shift.speed=0
+	r.work_tick(1000)
+	check(s.pilot.shift.elapsed==15 and not s.attended,"pause")
+	var saved=Yunfan.new()
+	check(saved.load_state(s) and saved.s==s,"restore partial shift")
+	saved.s.pilot.shift.speed=1
+	saved.work_tick(11.25)
+	answer(saved)
+	saved.work_tick(112.49)
+	check(not saved.s.attended,"no early payment")
+	saved.work_tick(0.02)
+	check(saved.s.hour==12 and saved.s.done==1 and saved.accrued()==730 and s.hour==9,"135s real shift")
+	saved.commit_shift()
+	check(saved.accrued()==730 and saved.s.done==1,"one payout only")
+	r=fresh()
+	office(r)
+	r.begin_shift("regular")
+	r.work_tick(135)
+	check(not r.s.attended and not r.gross() and not r.s.done,"can't idle for delivery")
+	r=fresh()
+	r.advance(629.99)
+	check(r.s.hour==21,"day edge")
+	r.advance(0.02)
+	check(r.s.hour==22,"630 seconds")
+
+func decisions():
+	var r=fresh()
+	office(r)
+	check(r.bid("solo").cash==620 and r.bid("pair").cash==310,"urgent pay")
+	check(r.accept_request("pair"),"accept")
+	finish(r,"quiz")
+	check(r.decide("1",1) and r.s.money==1030 and not r.s.paid,"support only progresses project")
+	finish(r,"regular")
+	check(r.s.paid and r.gross()==780 and r.salary_limit()==195,"daily pay")
+	check(r.draw_salary() and not r.borrow() and r.accrued()==585,"advance lock")
+	r.s.hour=17
+	var before_meal=r.s.money
+	check(r.eat(1),"eat")
+	finish(r,"late")
+	check(r.s.money==before_meal-22+125+24,"overtime and bonus")
+	r=fresh()
+	r.s.base_pay=3000
+	check(r.salary_limit()==450 and r.borrow() and not r.draw_salary() and not r.borrow(),"bridge lock")
+	check(r.s.period.bridge==480,"maturity")
+	r=fresh()
+	check(not r.eat(1) and r.eat(0) and r.s.money==712 and r.s.pilot.food_cost==8,"meal location and spending")
+	r.s.money=0
+	r.s.pilot.base=0
+	check(r.eat(3) and not r.eat(3),"emergency meal")
+	r.s.hour=21
+	r.s.energy=5
+	r.s.pilot.health=55
+	r.settle()
+	check(r.s.pilot.health==38 and r.s.pilot.sick,"persistent health")
+	r=fresh()
+	r.s.money=2200
+	var before=City.quote(r.s,City.MARKET)
+	check(r.buy_bike() and not r.buy_bike() and r.s.money==520,"bike")
+	check(City.quote(r.s,City.MARKET).walk==ceili(before.walk/2.0),"transport")
+	r=fresh()
+	check(r.life_action("contract") and r.s.money==800 and r.s.contract.advance==80,"contract")
+	check(not r.life_action("rush") and not r.begin_shift("side"),"one gig")
+	r.settle()
+	finish(r,"finish")
+	check(not r.s.contract,"contract fulfilled")
+	r=fresh()
+	check(not r.begin_shift("side"),"no remote cafe")
+	City.doorstep(r.s,City.CAFE)
+	finish(r,"side")
+	check(r.s.money==841 and not r.begin_shift("rush"),"cafe")
+	r=fresh()
+	check(not r.begin_shift("trade",-1,12,18),"no remote stall")
+	City.doorstep(r.s,City.MARKET)
+	finish(r,"trade")
+	check(r.s.sales==1 and r.s.money<=792 and not r.trade(12,25),"market")
+	r=fresh()
+	City.doorstep(r.s,City.DELIVERY)
+	check(r.take_delivery("express") and r.s.money==720 and not r.deliver(),"no direct delivery payout")
+	City.doorstep(r.s,City.COURT)
+	check(r.deliver() and r.delivery_stop()==3 and r.s.money==720,"first customer")
+	var copy=Yunfan.new()
+	check(copy.load_state(r.s),"delivery save")
+	City.doorstep(copy.s,3)
+	check(copy.deliver() and copy.s.money==842 and not copy.deliver(),"last customer")
+	r.s.hour=12
+	City.doorstep(r.s,3)
+	check(not r.deliver() and not r.s.pilot.courier,"late courier")
+
+func week(seed_value:int,route:int):
+	var r=fresh(seed_value)
+	var s=r.s
+	var seconds=0
+	for day in range(1,8):
+		if day<=5:
+			office(r)
+			if r.hunger()<45: r.eat(1 if s.money>=22 else (0 if s.money>=8 else 3))
+			if route==1 and day==1: r.accept_request("solo")
+			finish(r,"quiz")
+			finish(r,"regular")
+			if route==1 and day==1: finish(r,"team")
+			if route>0:
+				if r.hunger()<44: r.eat(1 if s.money>=22 else 0)
+				if day==3: r.draw_salary()
+				if route==2 and day==3: r.decide("news",1)
+				if s.energy<35: r.perform("break")
+				if s.pending>=0: r.respond(1 if r.event()[3][1]+r.s.money>=0 else 0)
+				if route==1:
+					City.doorstep(s,City.CAFE)
+					finish(r,"side")
+				else:
+					s.hour=17
+					finish(r,"late")
+			seconds+=270+(135 if route==1 else (90 if route==2 else 0))
+		r.settle()
+		if s.result=="broke":
+			if seed_value==8: print("ROUTE ",route," D",s.day," bankrupt, due ",r.overdue())
+			check(route==0 and s.day==6,"passive route fails on D6 only")
+			return
+		check(s.day==day+1 and not s.dismissed,"day %d seed %d route %d pending %d rep %d"%( [day,seed_value,route,s.pending,s.rep] ))
+		if day==4:
+			if seed_value==8: print("ROUTE ",route," D4 cash ",s.money," due ",r.overdue())
+			if route==0: check(r.overdue()>1000,"wages alone leave rent gap")
+			if route==1: check(r.overdue()==0,"project and gigs cover rent")
+	check(route!=0,"no waiting out rent")
+	check(s.unread and s.closed==1 and not r.overdue(),"first payday resolves")
+	check(s.debt==21000 and not r.can_batch(),"still in debt after one month")
+	if seed_value==8: print("ROUTE ",route," D7 cash ",s.money," debt ",s.debt," avg shift s ",seconds/5)
+
+func integration():
+	var game=load("res://main.tscn").instantiate()
+	root.add_child(game)
+	var prefix="user://qa-yunfan-%d"%Time.get_ticks_usec()
+	game.pilot_save=prefix+".pilot"
+	game.save_path=prefix+".main"
+	game.sound=false
+	game.testing=false
+	var baseline=game.s.duplicate(true)
+	game.activate("pilot")
+	game.activate("pilot_quick")
+	game.at_stop(2)
+	game.enter_place(0)
+	game.activate("punch")
+	game.activate("do_regular")
+	answer(game.run)
+	game.update_shift(14)
+	game.activate("pace0")
+	var copy=game.s.duplicate(true)
+	game.activate("shift_exit")
+	check(game.s==baseline and not FileAccess.file_exists(game.save_path),"standard save untouched")
+	game.activate("pilot")
+	game.activate("pilot_resume")
+	check(game.panel=="shift" and game.s==copy,"resume paused shift from disk")
+	game.activate("pace1")
+	answer(game.run)
+	game.update_shift(122)
+	check(game.panel=="payout" and game.run.gross()==730,"restored wages")
+	game.activate("next")
+	game.activate("pilot_exit")
+	game.activate("pilot")
+	game.activate("pilot_resume")
+	check(game.s.done==1 and game.run.gross()==730 and not game.s.pilot.shift,"no duplicate wages on reload")
+	game.activate("pilot_exit")
+	var bad=FileAccess.open(game.pilot_save,FileAccess.WRITE)
+	bad.store_var("invalid")
+	bad.close()
+	game.activate("pilot")
+	check(game.pilot_backup and game.candidate!=null,"backup after invalid pilot")
+	game.activate("pilot_back")
+	for suffix in [".pilot",".pilot.bak"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(prefix+suffix))
+	game.testing=true
+	game.queue_free()
+
+func _initialize():
+	Engine.set_meta("test_run",true)
+	start.call_deferred()
+
+func start():
+	integration()
+	await process_frame
+	clock_and_save()
+	decisions()
+	for seed_value in range(1,25):
+		for route in 3: week(seed_value,route)
+	print("YUNFAN CHECKS ",count," FAILURES ",failed)
+	quit(1 if failed else 0)

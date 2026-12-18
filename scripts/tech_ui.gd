@@ -94,7 +94,8 @@ func profile_panel():
 	elif run.dev() and s.level>=3:
 		var skill="架构或协作" if not s.track else ("架构" if s.track=="expert" else "协作")
 		info="晋升还需要"+skill+" Lv.%d，当前架构 Lv.%d、协作 Lv.%d。"%[g[3],run.skill_rank("architecture"),run.skill_rank("team")]
-	txt(info,x,top+321,23,BLUE)
+	if pilot() and s.firm==0 and not cap: info+="    达标天数 %d / %d"%[s.wages,(s.level+1)*3]
+	txt(info,x,top+321,23,BLUE,0,850)
 	var reductions=[]
 	if s.rival_win: reductions.append("交付赛胜出 · 绩效门槛 -25%")
 	if s.office.referral: reductions.append("负责人推荐 · 绩效门槛 -20")
@@ -124,6 +125,12 @@ func branch_panel():
 		button(route if ready else "skills","确认晋升" if ready else "去研修",x+25,top+324,381,66,GOLD if ready else PAPER)
 
 func hiring_panel():
+	if pilot():
+		dialog("云帆科技   /   岗位记录","case",406,784)
+		txt("生存试点仅在云帆科技开放，其他两家公司保留标准规则。",768,top+23,23,INK,1)
+		txt("当前职位 · "+run.title() if s.firm==0 else "可以重新投递研发岗位，保留原有技能。",768,top+94,25,GREEN,1)
+		duo("pilot_exit","保存并回标题","job0" if s.firm<0 else "resign_info","重新投递" if s.firm<0 else "申请离职",top+171)
+		return
 	dialog("晴湾招聘   /   "+("研发职位" if dev_jobs else "设计与金融"),"case",697,879)
 	var x=dialog_x+30
 	button("dev_jobs","技术研发",x,top,397,59,GOLD if dev_jobs else LIGHT,"chart")
@@ -154,19 +161,21 @@ func job_offer():
 	var f=Career.FIRMS[selected]
 	var invite=run.is_invitation(selected,chosen_job)
 	var about=Career.Companies.PROFILES[selected]
-	dialog(f[0]+("   /   猎头直邀" if invite else "   /   招聘面谈"),["chart","star","coin"][selected],568,818)
+	var opt=not pilot() and not preview and selected==0 and s.firm<0
+	dialog(f[0]+("   /   猎头直邀" if invite else "   /   招聘面谈"),["chart","star","coin"][selected],650 if opt else 568,818)
 	var x=dialog_x+38
 	var pay=run.package_pay(selected,chosen_job)
 	txt(Tracks.JOBS[chosen_job][0]+" · "+Tracks.role(run.candidate_level(chosen_job),run.candidate_track(chosen_job),chosen_job),x,top+19,27)
 	txt("¥ "+money(pay)+" / 月",dialog_x+775,top+19,27,GREEN,2)
 	rule(top+56)
 	txt(about[0]+"公司   ·   "+about[1]+"   ·   "+about[2],x,top+103,23,BLUE)
-	txt("周一至周五   08:00 - 20:00     每日交付 %d 份"%f[3],x,top+164)
+	txt("周一至周五   08:00 - 20:00     每日交付 %d 份"%(3 if pilot() else f[3]),x,top+164)
 	txt("当天首个任务计 1/5 月薪，达标另计奖金，漏交扣 25 口碑。",x,top+219,22)
 	var info="首次达标即可转正。口碑归零会被辞退。"
 	if invite: info="免面试及试用，邀请有效至第 %d 天 16:00。"%s.headhunt.until
 	elif s.firm>=0: info="当前月薪 ¥ %s    变动 %+d 元   ·   签约后需重新转正"%[money(run.salary()),pay-run.salary()]
 	txt(info,x,top+291,23,GREEN if pay>=run.salary() else RED)
+	if opt: button("pilot","进入云帆生存试点    /    独立存档",dialog_x+30,top+451,758,64,GOLD,"bolt")
 	var why=run.sign_block(selected,chosen_job)
 	if why: primary("jobs",why+"   /   返回招聘",top+366)
 	else: duo("jobs","比较其他职位","contract" if invite else "interview","查看合同" if invite else "投递并面试",top+366)
@@ -206,7 +215,7 @@ func career_dialog():
 			txt("旋转方块，把左侧输入接到右侧出口。",768,top+20,27,INK,1)
 			txt("金色线路已连通。每次点击顺时针旋转 90 度。",768,top+86,23,BLUE,1)
 			txt("限时 %d 秒   ·   可自动修复 %d 格   ·   成功额外绩效 +25"%[board_limit,1+int(run.skill_rank("coding")/2.0)],768,top+150,23,GREEN,1)
-			txt("开始后消耗 2 小时及今日攻坚机会。",768,top+204,21,RED,1)
+			txt("开始后消耗 %d 小时及今日攻坚机会。"%run.action("quiz")[1],768,top+204,21,RED,1)
 			primary("link_start","开始联调",top+260,"bolt")
 		"circuit": circuit_panel()
 

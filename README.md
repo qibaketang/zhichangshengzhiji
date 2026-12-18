@@ -1,6 +1,16 @@
 # 都市职场逆袭记
 
-Godot 4.7.2 纯 GDScript 单机经营游戏，当前版本 0.6.0。用 Godot 打开 [project.godot](project.godot) 后按 F5。从负债失业开始，在晴湾市面试、打卡、领到第一份月薪，逐步还清欠款，挑战行业传奇或合伙人。操作和经济规则见 [试玩说明](docs/试玩说明.txt)。
+Godot 4.7.2 纯 GDScript 单机经营游戏，当前版本 0.7.0。用 Godot 打开 [project.godot](project.godot) 后按 F5。从负债失业开始，在晴湾市面试、打卡、领到第一份月薪，逐步还清欠款，挑战行业传奇或合伙人。操作和经济规则见 [试玩说明](docs/试玩说明.txt)。
+
+## v0.7.0 云帆科技生存试点
+
+![研发班次](docs/yunfan/desk.png)
+
+在标题页点 **云帆科技 / 生存试点** 或传入 `-- --yunfan`。选[普通难度](docs/yunfan/menu.png)立即入职，也可自建角色。按 **M** 去公司，11 点前打卡。按 **F** 看急单，按 **L** [用餐](docs/yunfan/food.png)，按 **B** 查账。按 **1～5** 连接模块和[排查错位](docs/yunfan/debug.png)。空格暂停班次，速度可选 1、2、4 倍。
+
+普通难度开局 720 元，创业债务 22,000 元。第 2 天付 600 元本金，第 4 天交租 1,250 元，工资第 7 天才到账。用加班、[配送](docs/yunfan/waybill.png)、咖啡店顶班和[夜市](docs/yunfan/change.png)补缺口。攒够 1,680 元可买[电动车](docs/yunfan/ride.png)。
+
+试点仅开放云帆科技，存档为 `yunfan_pilot.save`，保留一份备份。标准旅程和四个体验入口沿用原规则。试点从角色创建或普通开局开始，已有旅程不会自动转入。详细规则见[游戏设计文档](docs/游戏设计文档.md)。
 
 ## v0.6.0 职场风云
 
@@ -43,7 +53,7 @@ v0.3.0 开放研发职业线。点击标题页的 **晋升体验** 可以直接�
 
 [晋升路线](docs/tech/roadmap.png) · [分支选择](docs/tech/branch.png) · [链路联调](docs/tech/circuit.png) · [技能研修](docs/tech/skills.png) · [猎头邀请](docs/tech/jobs.png)
 
-- [游戏设计文档 GDD v1.4](docs/游戏设计文档.md) 整理从负债失业到单项逆袭或全面成功的玩法，涵盖六职业与五种独立结局。
+- [游戏设计文档 GDD v1.5](docs/游戏设计文档.md) 整理从负债失业到单项逆袭或全面成功的玩法，涵盖六职业与五种独立结局。
 - [首版设计问答记录](docs/设计问答记录.md) 按题号保留 49 项决定和第 50 题的暂缓状态。
 - [开发路线图](docs/开发路线图.md) 对照原型列出缺口及「晴湾第一个月」的开发顺序与验收方式。
 - [经济与资产设计](docs/经济与资产设计.md) 说明月度工资、债务危机和财务自由的设计口径及待测算例。
@@ -76,6 +86,7 @@ $godot = 'D:\software\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_co
 | scripts/game.gd | 输入、场景切换、弹窗流程、存读档、音频 |
 | scripts/economy.gd | 时钟、分日账单、预支与短借、储蓄与基金、月结及财务自由 |
 | scripts/life.gd、life_ui.gd | 每日邀约、交情、委托、跑单、夜市定价及财务界面 |
+| scripts/yunfan.gd、shift_ui.gd | 云帆试点的生存经济、班次、配送、饮食及操作界面 |
 | scripts/career.gd | 行动与结算、存档迁移、失败与胜利条件 |
 | scripts/office.gd、office_ui.gd、data/team.gd | 公司团队、信任、跨日事件、普通项目及晨会急单 |
 | scripts/advancement.gd | 技能、晋升、转线、猎头、跳槽和团队协助 |
@@ -100,18 +111,20 @@ $godot = 'D:\software\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_co
 & $godot --headless --path . --script res://tests/life.gd
 & $godot --headless --path . --script res://tests/streets.gd
 & $godot --headless --path . --script res://tests/office.gd
+& $godot --headless --path . --script res://tests/yunfan.gd
 python tests/gdd_tables.py
 & $godot --path . --script res://tests/input.gd
 & $godot --path . --resolution 1536x864 --script res://tests/screens.gd
+& $godot --path . --resolution 1280x720 --script res://tests/yunfan_screens.gd
 & .\tools\build_windows.ps1 -Godot $godot
 ```
 
-规则测试覆盖三家公司的研发双线及原有设计和金融岗位，每条路线跑 21 个种子，共 168 局。[生活与现金流测试](tests/life.gd) 使用四种策略各跑 24 个开局，另测夜市价格范围、逾期、大单违约、旧档过渡、六个月收支及合伙人后继续经营。另验算 768 个联调棋盘，覆盖通关、辞退与再就业、首次逾期到破产、救急还款、周末、跨周项目、重复发薪、存档回读及备份恢复。[街道测试](tests/streets.gd) 遍历九个地点间的路线并检查转场、车费、时钟、暂停和读档。[职场测试](tests/office.gd)覆盖九名同事、分支后果、保证金、项目互斥及四条交租路线。输入测试在引擎视口派发鼠标和键盘事件。截图测试向 dev 目录写入各界面 PNG。测试使用独立临时存档或禁用存档，不接触玩家存档。
+规则测试覆盖三家公司的研发双线及原有设计和金融岗位，每条路线跑 21 个种子，共 168 局。[生活与现金流测试](tests/life.gd) 使用四种策略各跑 24 个开局，另测夜市价格范围、逾期、大单违约、旧档过渡、六个月收支及合伙人后继续经营。另验算 768 个联调棋盘，覆盖通关、辞退与再就业、首次逾期到破产、救急还款、周末、跨周项目、重复发薪、存档回读及备份恢复。[街道测试](tests/streets.gd) 遍历九个地点间的路线并检查转场、车费、时钟、暂停和读档。[职场测试](tests/office.gd)覆盖九名同事、分支后果、保证金、项目互斥及四条交租路线。[试点测试](tests/yunfan.gd)单独检查 72 个首周开局、班次恢复及两套存档隔离。输入测试在引擎视口派发鼠标和键盘事件。截图测试向 dev 目录写入各界面 PNG。测试使用独立临时存档或禁用存档，不接触玩家存档。
 
-仅最后一步导出需要 Windows 模板。将 Godot 4.7.2 官方模板包中的 `windows_release_x86_64.exe` 放入 `dev/`，或安装对应版本的标准导出模板后清空预设里的自定义模板路径。构建脚本导入资源、运行规则测试并生成 `release/v0.6.0/都市职场逆袭记.exe` 和含许可文本与说明的 Windows 压缩包。仓库不包含导出模板、可执行程序或压缩包。
+仅最后一步导出需要 Windows 模板。将 Godot 4.7.2 官方模板包中的 `windows_release_x86_64.exe` 放入 `dev/`，或安装对应版本的标准导出模板后清空预设里的自定义模板路径。构建脚本导入资源、运行规则测试并生成 `release/v0.7.0/都市职场逆袭记.exe` 和含许可文本与说明的 Windows 压缩包。仓库不包含导出模板、可执行程序或压缩包。
 
 ## 当前边界
 
 技术研发已开放八级双线和转线，现有合伙人、行业传奇、财务自由三个结局。设计与金融沿用原版五职级及限时核对。其他职业、完整城市经济、跨公司社交网、后续结局和 Steam 服务尚未开放。
 
-正式进度写入 `office_days.save`，无本版进度时可选择继承 v0.5.0 的 `streetlife.save` 或 v0.4.0、v0.3.0、v0.2.0 或 v0.1.0 旧档，不改原文件。旧研发主管、总监、合伙人分别映射到管理线 5、7、8 级。已有工资和未决事件保留。v0.3.0 及更早版本的旧档月中过渡到 7 日再结算，之后采用分日账单。每个版本只有一个正式存档位。测试覆盖本机 Windows 环境和自动策略，仍需玩家体验反馈。
+标准旅程进度写入 `office_days.save`，无本版进度时可选择继承 v0.5.0 的 `streetlife.save` 或 v0.4.0、v0.3.0、v0.2.0 或 v0.1.0 旧档，不改原文件。旧研发主管、总监、合伙人分别映射到管理线 5、7、8 级。已有工资和未决事件保留。v0.3.0 及更早版本的旧档月中过渡到 7 日再结算，之后采用分日账单。标准旅程与云帆试点各有一个存档位。测试覆盖本机 Windows 环境和自动策略，仍需玩家体验反馈。

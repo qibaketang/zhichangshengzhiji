@@ -1,5 +1,6 @@
 extends Control
 
+const Yunfan=preload("res://scripts/yunfan.gd")
 const Career = preload("res://scripts/career.gd")
 const Pixels = preload("res://scripts/pixels.gd")
 const FONT = preload("res://assets/fusion.ttf")
@@ -46,6 +47,8 @@ var code_miss=0
 var work_elapsed=0.0
 var ticket=""
 var reply=""
+func pilot() -> bool: return run is Yunfan
+
 func hero_id() -> int: return 4 if s.gender else 0
 
 func fill(x,y,w,h,c):
@@ -162,7 +165,7 @@ func hud():
 	txt(run.date_label(),611,54,23,INK,0,154)
 	txt(Career.DAYS[run.weekday()],801,54,24,GREEN if run.weekend() else BLUE,1)
 	fill(848,36,3,36,Color("d3a677"))
-	txt(run.time_label(),921,54,30,INK,1)
+	txt(run.shift_clock() if pilot() and s.pilot.shift else run.time_label(),921,54,30,INK,1)
 	if on:
 		for i in 4:
 			var n=[0,1,2,4][i]
@@ -184,6 +187,19 @@ func hud():
 	var warn=hit("bank",1154,150,275,53)
 	box(1154,150,275,53,[GREEN,Color("aa611d"),RED,Color("94214d")][risk.level],warn)
 	txt(risk.label,1291,176,22,LIGHT,1,255)
+	if pilot():
+		var low=run.hunger()<20 or s.pilot.health<45
+		var open=hit("food",22,218,381,54)
+		box(22,218,381,54,RED if low else NAVY,open)
+		icon("cup",50,245,2)
+		txt("饱腹 %d    健康 %d    用餐 L"%[run.hunger(),s.pilot.health],79,245,22,LIGHT,0,309)
+		if s.pilot.courier:
+			var stop=run.delivery_stop()
+			var d=s.pilot.courier
+			var near=Career.City.street(s) and Career.City.distance(s,stop)<=110
+			var time=d.end-run.now_minute()
+			var prompt="点此签收" if near else "导航"
+			button("dropoff" if near else "waybill","配送 · "+Career.City.STOPS[stop][0]+"    %d 分钟   "%time+prompt,22,286,419,55,GOLD)
 	if preview:
 		slab(22,217,183,39,NAVY,3)
 		txt("体验中 · 不存档",114,236,20,GOLD,1)

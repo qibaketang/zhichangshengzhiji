@@ -90,6 +90,44 @@ func coworker_x(base:float,occupied:Array) -> float:
 	occupied.append(x)
 	return x
 
+# Original side-on scooter on a four-pixel grid. Keep the hero's current uniform.
+func scooter(pos:Vector2):
+	draw_set_transform(pos.round(),0,Vector2(-1,1) if facing_left else Vector2.ONE)
+	slab(-83,-9,166,14,Color("29203970"),6)
+	for x in [-49,50]:
+		slab(x-22,-43,44,44,INK,11)
+		slab(x-14,-35,28,28,Color("8992b9"),7)
+		slab(x-9,-30,18,18,LIGHT,5)
+		fill(x-5,-26,10,10,INK)
+		if int(walk_clock*10)%2: fill(x-3,-32,6,7,BLUE)
+	slab(-80,-59,84,34,INK,8)
+	slab(-76,-55,76,26,GOLD,6)
+	fill(-78,-50,13,10,RED)
+	fill(-61,-43,51,6,Color("e58b39"))
+	slab(-59,-72,66,17,INK,5)
+	slab(-6,-33,52,14,INK,4)
+	fill(-4,-30,47,6,CYAN)
+	slab(30,-78,26,58,INK,5)
+	slab(35,-72,16,46,GOLD,4)
+	slab(36,-48,41,14,INK,5)
+	fill(41,-44,31,6,GOLD)
+	fill(30,-94,9,29,INK)
+	slab(11,-94,48,11,INK,4)
+	slab(41,-92,22,18,INK,4)
+	fill(48,-88,11,10,LIGHT)
+	var hero=px.person(hero_id(),false,0,fmod(clock,4.0)>3.8,s.level,true)
+	var lift=2 if int(walk_clock*12)%2 else 0
+	draw_texture_rect_region(hero,Rect2(-69,-161-lift,91,94),Rect2(0,0,26,27))
+	slab(-25,-77,43,21,INK,5)
+	fill(-21,-73,34,11,BLUE)
+	slab(1,-69,18,36,INK,4)
+	fill(6,-67,8,29,BLUE)
+	slab(2,-42,27,12,INK,3)
+	slab(-16,-102,42,15,INK,3)
+	fill(-14,-98,30,7,LIGHT)
+	fill(17,-99,9,9,Color("ffcc99"))
+	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+
 func panorama():
 	var i=City.district(s)
 	var scroll=street_camera()
@@ -108,8 +146,10 @@ func panorama():
 		if space<98: npc_y-=roundf(15*(1-space/98.0))
 		actor(Vector2(screen_x,npc_y),1+(i+j)%3,absf(cos(cycle))>0.16,cos(cycle)<0,false,2.62,clock*0.76+j)
 	var hero=s.pos-Vector2(scroll,0)
-	actor(hero,0,walking,facing_left,false,3.75,walk_clock if walking else clock)
-	icon("arrow",hero.x,hero.y-156+roundf(4*sin(clock*4)),2)
+	var riding=City.biking(s) and walking
+	if riding: scooter(hero)
+	else: actor(hero,0,walking,facing_left,false,3.75,walk_clock if walking else clock)
+	icon("arrow",hero.x,hero.y-(181 if riding else 156)+roundf(4*sin(clock*4)),2)
 	if auto_walk and route_stop<0:
 		var x=route_end-City.along(i,0)-scroll
 		if x>10 and x<1526: draw_arc(Vector2(x,hero.y),12,0,TAU,10,LIGHT,3)

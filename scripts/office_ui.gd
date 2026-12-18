@@ -51,7 +51,7 @@ func staff_panel():
 	why=run.office_block("news")
 	row("talk_news",run.headline()[1] if not why else "午间风波",why if why else run.headline()[2],y+390,"flag",LIGHT,why!="")
 	why=run.office_block("late")
-	row("talk_late","临时加班    /    留下还是准点走",why if why else "客户临时改需求。两小时赚 360 元，或留出自己的晚上。",y+483,"moon",LIGHT,why!="")
+	row("talk_late","临时加班    /    留下还是准点走",why if why else "客户临时改需求。两小时赚 %d 元，或留出自己的晚上。"%run.office_pay(360),y+483,"moon",LIGHT,why!="")
 	var blocked=run.office_block("desk")
 	var perk="安排下属" if run.manages() else ("专家决策" if run.expert() else "独立工位")
 	button("talk_desk",blocked if blocked else perk,x,y+580,466,52,PAPER,"case",blocked!="")

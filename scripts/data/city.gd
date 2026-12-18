@@ -67,11 +67,14 @@ static func distance(s:Dictionary,stop:int) -> float:
 static func at_station(s:Dictionary) -> bool:
 	return street(s) and absf(s.pos.x-BUS_POLE[district(s)])<=105
 
+static func biking(s:Dictionary) -> bool: return s.has("pilot") and s.pilot.bike
+
 static func quote(s:Dictionary,stop:int) -> Dictionary:
 	var d=distance(s,stop)
 	var walk=0 if d<=110 else ceili(d/PER_MINUTE)
 	var ride=4+ceili(walk/6.0)
 	var fare=3+ceili(walk/10.0)-(2 if at_station(s) else 0)
+	if biking(s): walk=ceili(walk/2.0)
 	var now=s.hour*60+int(s.minute)
 	return {"walk":walk,"ride":ride,"fare":fare,"near":walk==0,
 		"walk_ok":now+walk<1320,"ride_ok":ride<walk and now+ride<1320 and s.money>=fare}

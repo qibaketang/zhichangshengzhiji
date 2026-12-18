@@ -65,7 +65,7 @@ func services():
 			var a=run.activity("consult")
 			var why=run.unavailable(a)
 			row("act_consult",a.name,why if why else "4 小时   现金 +%d   体力 -37   口碑 +3"%a.cash,top+198,"chart",LIGHT,why!="")
-			txt("顶班和远程单每天二选一。独立咨询可另接一单。",768,top+319,22,BLUE,1)
+			txt("顶班、远程单、跑单、委托、摆摊等每天选一种。" if pilot() else "顶班和远程单每天二选一。独立咨询可另接一单。",768,top+319,22,BLUE,1)
 			duo("today","今日机会","harbor","去海湾街",top+373)
 		"savings":
 			dialog("晴湾储蓄   /   活期账户","coin",529,686)
@@ -140,7 +140,7 @@ func month_panel():
 	txt("已预支 %d 元    7 日实发 %d 元    基金涨跌 %+d 元"%[m.get("advance",0),m.get("received",m.pay+m.bonus),m.get("fund_delta",0)],768,top+383,21,BLUE,1)
 	box(x,top+421,720,93,NAVY)
 	txt("当期欠付 %d 元，最迟第 %d 天补齐。"%[m.due,m.deadline] if m.due else "账单已结清    /    连续盈余 %d 个月"%m.get("streak",0),768,top+449,24,GOLD,1)
-	txt("兼职、取回储蓄或出售用品后，去银行补缴。" if m.due else "存取款与基金本金不计入盈余。去资产经营查看财务自由进度。",768,top+486,21,LIGHT,1)
+	txt("兼职、取回储蓄或出售用品后，去银行补缴。" if m.due else ("创业债务已还 %s 元，餐费已计入现金变化。"%money(s.pilot.debt_start-s.debt) if pilot() else "存取款与基金本金不计入盈余。去资产经营查看财务自由进度。"),768,top+486,21,LIGHT,1)
 	primary("read","进入新月份" if s.unread else "返回银行",top+550,"sun")
 
 func work_panel():
@@ -156,21 +156,21 @@ func work_panel():
 		var why="周末休息，周一再来" if run.weekend() else ("今天已无法完成工作" if not run.fits(2,20) else "")
 		txt("打卡后，完成首个任务计入当天底薪。",768,top+123,26,INK,1)
 		txt("今日底薪 %d 元    达标奖金 %d 元"%[int(run.salary()/5.0),run.bonus_today()],768,top+195,27,GREEN,1)
-		txt("11:00 起打卡算迟到，扣 5 口碑。20:00 截止交付。",768,top+260,22,BLUE,1)
+		txt("每天交付 3 份。先从开发功能开始，按 L 可用餐。" if pilot() else "11:00 起打卡算迟到，扣 5 口碑。20:00 截止交付。",768,top+260,22,BLUE,1)
 		if why: primary("close",why,top+349)
 		else:
 			primary("punch","上班打卡   "+run.time_label(),top+328,"case")
 			action_row("batch",top+411,"bolt","   /   含自动打卡，完成今日指标")
 		return
-	action_row("regular",top+78,"case","   /   自动完成，交付 %d 份"%(1+run.aid()+int(s.office.assistant)))
+	action_row("regular",top+78,"case",("   /   至少完成 2 单，交付 %d 份" if pilot() else "   /   自动完成，交付 %d 份")%(1+run.aid()+int(s.office.assistant)))
 	action_row("quiz",top+172,"note","   /   "+Career.Professions.JOBS[s.job][2]+"，答对交付 %d 份"%(2+run.aid()+int(s.office.assistant)+int(run.expert()>0)))
 	var why=run.reason("quiz")
 	if run.dev():
-		row("link_intro","链路联调   /   旋转线路，连通两端","研发限时挑战    2 小时    成功额外绩效 +25    与技术评审二选一" if not why else why,top+266,"bolt",GOLD,why!="")
+		row("link_intro","链路联调   /   旋转线路，连通两端","研发限时挑战    %d 小时    成功额外绩效 +25    与技术评审二选一"%run.action("quiz")[1] if not why else why,top+266,"bolt",GOLD,why!="")
 	else:
 		row("fast",["核对工单","校对色号","核对凭证"][s.firm]+"   /   限时挑战","核对 6 组编号，消耗 2 小时，成功交付 2 份、额外绩效 +15" if not why else why,top+266,"star",GOLD,why!="")
-	var tip="两种攻坚每天任选一次。"
-	if run.contest(): tip="和"+run.coworker(2)+"比赛！今天交满 %d 份，额外奖励 400 元和 45 绩效。"%(run.target()+1)
+	var tip="按 1～5 连接模块或查错。1 倍速本班 %d 秒，可加速。"%(run.action("regular")[1]*45) if pilot() else "两种攻坚每天任选一次。"
+	if run.contest(): tip="和"+run.coworker(2)+"比赛！今天交满 %d 份，额外奖励 %d 元和 45 绩效。"%[run.target()+1,run.contest_income()]
 	elif run.team_size(): tip="下属 %d 人，今天剩余自动协助 %d 份。"%[run.team_size(),run.aid()]
 	elif run.expert(): tip="专家加成已生效，攻坚成功后多交 1 份。"
 	action_row("batch",top+360,"bolt","   /   完成剩余指标")
@@ -195,5 +195,5 @@ func action_row(id,y,ico,extra=""):
 	var why=run.reason(id)
 	var line="%d 小时   "%a[1] + run.effects([a[0],-a[2],a[3],a[4],a[5],a[6],a[7]])
 	if id=="quiz":
-		line="2 小时   体力 %d   答对得 %d 绩效、2 专业、3 口碑"%[a[3],a[7]+run.expert()*8]
+		line="%d 小时   体力 %d   答对得 %d 绩效、2 专业、3 口碑"%[a[1],a[3],a[7]+run.expert()*8]
 	row("do_"+id,a[0]+extra,line if why=="" else why,y,ico,LIGHT,why!="")

@@ -14,6 +14,7 @@ func roll(salt:int,limit:int) -> int:
 	return rng.randi_range(0,limit-1)
 func scene_index() -> int: return (s.seed+month()*3+s.day*5)%6
 func city_name() -> String: return CITY[scene_index()]
+func contract_advance() -> int: return 350
 func price_for_task() -> int: return 300+50*s.contacts[2]+40*skill_rank("coding")+125*expert()
 func stake() -> int: return int(salary()/2.0)
 func premium_fee() -> int: return int(stake()*0.42)+s.contacts[2]*80
@@ -45,7 +46,7 @@ func activity(id:String) -> Dictionary:
 		"workshop":
 			row=["行业交流会","跟沈老师去认识同行，顺便学习项目协作。",3,20,cost,-15,9,5,7,0,1]
 		"contract":
-			row=[TOPICS[idx],"阿泽先付 350 元，明天再花 3 小时交付，收尾款 %d 元。失约须退 350 元，口碑 -10。"%price_for_task(),1,21,350,-8,0,0,0,0,-1]
+			row=[TOPICS[idx],"阿泽先付 %d 元，明天花 3 小时收尾款 %d 元。失约退回预付，口碑 -10。"%[contract_advance(),price_for_task()],1,21,contract_advance(),-8,0,0,0,0,-1]
 		"tender":
 			key="contract"
 			row=["加急大单 · "+TOPICS[idx],"先垫 %d 元，明天 13:00 前开工，花 5 小时和 45 体力。按时交付收回垫款，另赚 %d 元。违约损失全部垫款，口碑 -10。"%[stake(),premium_fee()],2,22,-stake(),-12,0,0,0,0,-1]
@@ -107,7 +108,7 @@ func life_action(id:String) -> bool:
 	if a.npc>=0: s.contacts[a.npc]=mini(3,s.contacts[a.npc]+1)
 	if a.key=="delivery": s.delivery_count+=1
 	if id=="contract":
-		s.contract={"advance":350,"balance":price_for_task(),"due":s.day+1,"title":a.name}
+		s.contract={"advance":contract_advance(),"balance":price_for_task(),"due":s.day+1,"title":a.name}
 	elif id=="tender":
 		s.contract={"advance":0,"stake":stake(),"balance":stake()+premium_fee(),"due":s.day+1,"title":TOPICS[scene_index()]}
 	elif id=="finish": s.contract={}

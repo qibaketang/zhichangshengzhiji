@@ -17,6 +17,7 @@ func configure(mode:int):
 	log_item("晴湾新生活 · 现金 %d  负债 %d"%[s.money,s.debt])
 
 func load_state(source:Dictionary) -> bool:
+	if source.has("pilot")!=s.has("pilot"): return false
 	var state=source.duplicate(true)
 	var version=state.get("version",0)
 	if version not in [1,2,3,4,5,6] or not state.has_all(["day","hour","zone","pos","firm","level","money","journal","pending","result","won"]): return false
@@ -277,7 +278,7 @@ func perform(id:String, choice:int=-1):
 			if s.firm==1: s.mood=mini(100,s.mood+10)
 			notice="今日达标！本月应发 %d 元   口碑 +4"%accrued()
 			log_item("交付达标 · 应发奖金 +%d 元"%bonus_today())
-			if s.wages==3:
+			if s.wages==3 and can_batch():
 				notice="累计达标 3 天！明天起可用熟练交付。"
 				log_item("熟练交付已解锁")
 			if s.trial:

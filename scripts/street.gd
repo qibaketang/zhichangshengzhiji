@@ -59,8 +59,9 @@ func street_tick(dt:float,axis:float,running:bool):
 		route_stop=-1
 	var i=City.district(s)
 	var at=City.along(i,s.pos.x)
-	var new_x=at+axis*dt*(560 if running else 333)
-	if auto_walk: new_x=move_toward(at,route_end,dt*640)
+	var bike=City.biking(s)
+	var new_x=at+axis*dt*((980 if running else 680) if bike else (560 if running else 333))
+	if auto_walk: new_x=move_toward(at,route_end,dt*(1100 if bike else 640))
 	var last=City.WIDTH.size()-1
 	var limit=City.along(last,City.WIDTH[last]-City.MARGIN)
 	new_x=clampf(new_x,0,limit)
@@ -82,7 +83,7 @@ func street_tick(dt:float,axis:float,running:bool):
 			s.zone=City.ZONES[i]
 			hits.clear()
 		s.pos=Vector2(local_x,City.FEET[i])
-		run.spend_minutes(traveled/City.PER_MINUTE)
+		run.spend_minutes(traveled/City.PER_MINUTE/(2 if bike else 1))
 	else: run.advance(dt)
 	if auto_walk and absf(new_x-route_end)<0.01:
 		auto_walk=false
@@ -231,6 +232,9 @@ func city_map():
 	rule(top+504)
 	var foot="步行  %d 分钟     %s 到达   ·   免费"%[q.walk,arrival_text(q.walk)] if not q.near else "就在附近   ·   直接进入"
 	var ride="城区快线  %d 分钟     %s 到达   ·   ¥ %d"%[q.ride,arrival_text(q.ride),q.fare] if q.walk>q.ride else "距离很近，步行更快"
+	if City.biking(s):
+		foot=foot.replace("步行","骑行")
+		ride=ride.replace("步行","骑行")
 	button("walk_route",foot,x,top+538,640,74,Color("b1eadc"),"pin",not q.walk_ok)
 	button("ride_route",ride,x+658,top+538,640,74,GOLD,"bus",not q.ride_ok)
 

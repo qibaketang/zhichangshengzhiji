@@ -30,6 +30,7 @@ func _ready():
 	show_panel("title")
 	if not testing and "--stroll" in OS.get_cmdline_user_args(): preview_street()
 	if not testing and "--office" in OS.get_cmdline_user_args(): preview_office()
+	if not testing and "--yunfan" in OS.get_cmdline_user_args(): open_pilot()
 	get_tree().auto_accept_quit=false
 
 func _exit_tree():
@@ -109,7 +110,8 @@ func show_panel(id:String):
 	if id!="": toast_time=0
 	queue_redraw()
 func required_panel():
-	if s.result!="": show_panel("ending")
+	if pilot() and s.pilot.shift: show_panel("shift")
+	elif s.result!="": show_panel("ending")
 	elif s.unread: show_panel("month")
 	elif s.pending>=0: show_panel("event")
 	elif s.hour>=22: show_panel("sleep")
@@ -128,7 +130,8 @@ func visit(zone,p):
 func open_map(stop:int=-1,signed:bool=false):
 	boarding=signed
 	if stop<0:
-		if s.firm>=0 and run.due() and s.zone!="office": stop=City.FIRM+s.firm
+		if pilot() and s.pilot.courier: stop=run.delivery_stop()
+		elif s.firm>=0 and run.due() and s.zone!="office": stop=City.FIRM+s.firm
 		else: stop=City.MARKET if s.zone!="harbor" else City.HOME
 	destination=stop
 	show_panel("map")
@@ -175,6 +178,12 @@ func enter_place(i):
 	if i<0 or i>=spots().size(): return
 	if City.street(s):
 		var stop=spots()[i]
+		if pilot() and s.pilot.courier and run.now_minute()>s.pilot.courier.end:
+			run.expire_delivery()
+			persist()
+		if pilot() and stop==run.delivery_stop() and City.distance(s,stop)<=110:
+			show_panel("handoff")
+			return
 		match stop:
 			City.HOME:
 				if run.homeless(): show_panel("blocked")
@@ -215,6 +224,9 @@ func resolve_action(id,choice=-1):
 		s.sprint=false
 		s.patch=false
 		show_panel("quiz")
+		return
+	if pilot() and id in Yunfan.WORK:
+		launch_shift(id,choice)
 		return
 	run.perform(id,choice)
 	run.check_end()
@@ -370,9 +382,12 @@ func front_action(id:String) -> bool:
 			while draft.s.points:
 				allocate(draft.s,draft.s.abilities.find(draft.s.abilities.min()),1)
 		"depart":
-			if locked: return true
+			if locked and not draft is Yunfan: return true
 			draft.s.player=field.text.strip_edges().left(6)
 			if draft.s.player.is_empty(): draft.s.player="林小满"
+			if draft is Yunfan:
+				start_pilot(true)
+				return true
 			run=draft
 			s=run.s
 			started=true
@@ -649,9 +664,182 @@ func office_action(id:String) -> bool:
 	else: return false
 	return true
 
+func open_pilot():
+	pilot_old={"run":run,"path":save_path,"backup":from_backup,"locked":locked,"saved":saved_ok,
+		"started":started,"panel":panel,"existing":existing,"stock":stock,"price":price,"jobs":dev_jobs}
+	candidate=null
+	pilot_backup=false
+	pilot_error=false
+	if not testing:
+		for path in [pilot_save,pilot_save+".bak"]:
+			if not FileAccess.file_exists(path): continue
+			pilot_error=true
+			var value=read_file(path)
+			if not value: continue
+			var schema=value.state.get("version",0)
+			if not schema is int or schema>6: break
+			var info=value.state.get("pilot",{})
+			if not info is Dictionary or not info.get("revision",0) is int: continue
+			if info.get("revision",0)>1: break
+			var restored=Yunfan.new()
+			if restored.load_state(value.state):
+				candidate=restored
+				pilot_backup=path!=pilot_save
+				pilot_error=false
+				break
+	show_panel("pilot_start")
+
+func start_pilot(fresh:bool):
+	if not pilot_old or pilot_error: return
+	run=draft if fresh else candidate
+	if fresh: run.begin()
+	s=run.s
+	save_path=pilot_save
+	from_backup=pilot_backup
+	locked=false
+	started=true
+	preview=false
+	stock=12
+	price=18
+	last_points=s.points
+	reward_time=0
+	saved_ok=true
+	dev_jobs=true
+	dirty=false
+	persist()
+	required_panel()
+	if fresh:
+		notify_user("第一天 · 按 M 去云帆科技，11 点前打卡。L 用餐。")
+
+func leave_pilot():
+	if not pilot_old: return
+	if pilot():
+		persist()
+		if not saved_ok:
+			notify_user("保存失败，进度已保留在当前窗口。")
+			return
+	var prior=pilot_old
+	pilot_old={}
+	run=prior.run
+	s=run.s
+	save_path=prior.path
+	locked=prior.locked
+	existing=prior.existing
+	saved_ok=prior.saved
+	from_backup=prior.backup
+	started=prior.started
+	stock=prior.stock
+	price=prior.price
+	dev_jobs=prior.jobs
+	reward_time=0
+	last_points=s.points
+	dirty=false
+	draft=Career.new()
+	show_panel("title")
+
+func launch_shift(key:String,choice:int=-1):
+	if run.begin_shift(key,choice,stock,price):
+		shift_save=0
+		piece_flash=0
+		persist()
+		show_panel("shift")
+	else:
+		required_panel()
+		notify_user("当前无法开始，检查时间、体力和饱腹。")
+
+func pilot_action(id:String) -> bool:
+	match id:
+		"pilot":
+			if not pilot(): open_pilot()
+		"pilot_quick":
+			if candidate or pilot_error: return true
+			draft=Yunfan.new()
+			for i in 5: allocate(draft.s,i,1)
+			start_pilot(true)
+		"pilot_create","pilot_confirm":
+			if candidate and id=="pilot_create":
+				show_panel("pilot_reset")
+			else:
+				draft=Yunfan.new()
+				field.text=draft.s.player
+				show_panel("creator")
+		"pilot_resume":
+			if candidate: start_pilot(false)
+		"pilot_exit","shift_exit": leave_pilot()
+		"pilot_back":
+			var origin=pilot_old.panel
+			pilot_old={}
+			draft=Career.new()
+			show_panel(origin)
+		"pilot_menu": show_panel("pilot_start")
+		"title":
+			if pilot_old and draft is Yunfan: show_panel("pilot_start")
+			else: return false
+		_:
+			if not pilot(): return false
+			if panel=="shift":
+				if id.begins_with("pace"):
+					s.pilot.shift.speed=int(id.right(1))
+					persist()
+				elif id.begins_with("piece"):
+					piece_right=run.hit_piece(int(id.right(1)))
+					piece_flash=0.54
+					if not piece_right: play("bad")
+					elif s.pilot.shift.pick==s.pilot.shift.order.size(): play("bonus")
+				return true
+			if id.begins_with("eat_"):
+				if run.eat(int(id.right(1))):
+					persist()
+					play("rest")
+					required_panel()
+					notify_user(run.note)
+				return true
+			match id:
+				"food","bike": show_panel(id)
+				"help": show_panel("pilot_help")
+				"buy_bike":
+					if run.buy_bike():
+						play("bonus")
+						required_panel()
+						notify_user(run.note)
+						persist()
+				"dropoff":
+					run.deliver()
+					required_panel()
+					play("bonus")
+					notify_user(run.note)
+					persist()
+				"waybill":
+					if s.pilot.courier: open_map(run.delivery_stop())
+				"do_regular": launch_shift("regular")
+				"trade": launch_shift("trade")
+				"decide0":
+					if conversation!="late" or panel!="talk": return false
+					launch_shift("late")
+				"accept_offer":
+					if offer_id in Yunfan.GIGS: launch_shift(offer_id)
+					elif offer_id in ["pickup","express"]:
+						if run.life_action(offer_id):
+							persist()
+							open_map(run.delivery_stop())
+					else: return false
+				_: return false
+	return true
+
+func update_shift(delta:float):
+	piece_flash=maxf(0,piece_flash-delta)
+	shift_save+=delta
+	if run.work_tick(delta):
+		persist()
+		play("bonus")
+		show_panel("payout")
+	elif shift_save>=4.0 and s.pilot.shift.speed:
+		shift_save=0
+		persist()
+
 func activate(id:String):
 	play()
-	if front_action(id) or office_action(id) or career_action(id) or life_click(id) or handle_app(id): return
+	if pilot_action(id) or front_action(id) or office_action(id) or career_action(id) or life_click(id) or handle_app(id): return
 	if id.begins_with("go") and id.length()==3:
 		show_panel("")
 		walk_to(id.right(1).to_int())
@@ -750,6 +938,10 @@ func _input(event):
 		if field.has_focus():
 			if k==KEY_ESCAPE: field.release_focus()
 			return
+		if panel=="shift" and k!=KEY_F11:
+			if k>=KEY_1 and k<=KEY_5: activate("piece"+str(k-KEY_1))
+			elif k in [KEY_SPACE,KEY_ESCAPE,KEY_0]: activate("pace0" if s.pilot.shift.speed else "pace1")
+			return
 		if panel=="bus":
 			if k in [KEY_ESCAPE,KEY_ENTER,KEY_SPACE,KEY_E]: activate("arrive")
 			return
@@ -757,6 +949,8 @@ func _input(event):
 			activate("full")
 		elif k==KEY_ESCAPE:
 			if panel in ["title","working","sprint","circuit"]: return
+			elif panel=="pilot_start": activate("pilot_back")
+			elif panel=="pilot_reset": activate("pilot_menu")
 			elif panel=="month": activate("read")
 			elif panel in ["creator","story"]: activate("title")
 			elif panel=="" and auto_walk: show_panel("")
@@ -769,6 +963,8 @@ func _input(event):
 			match k:
 				KEY_E,KEY_ENTER,KEY_SPACE: activate("interact")
 				KEY_J: activate("mission")
+				KEY_L:
+					if pilot(): activate("food")
 				KEY_F:
 					if s.zone=="office": activate("staff")
 					else: notify_user("进公司后按 F 查看部门动态")
@@ -795,8 +991,9 @@ func _input(event):
 			elif k in [KEY_ENTER,KEY_SPACE,KEY_E]:
 				if focus>=0 and focus<hits.size(): activate(hits[focus][0])
 				elif panel=="title": activate("resume" if existing else "begin")
+				elif panel=="pilot_start": activate("pilot_resume" if candidate else "pilot_quick")
 				elif panel=="story": activate("page")
-				elif panel in ["morning","promoted","feedback","receipt","office_summary"]: activate("next")
+				elif panel in ["morning","promoted","feedback","receipt","office_summary","payout"]: activate("next")
 				else: focus=1 if hits[0][0]=="close" and hits.size()>1 else 0
 			elif k>=KEY_1 and k<=KEY_5:
 				var index=k-KEY_1+(1 if hits[0][0]=="close" else 0)
@@ -811,7 +1008,8 @@ func _process(delta):
 		reward_amount=s.points-last_points
 	last_points=s.points if started else -1
 	reward_time=maxf(0,reward_time-delta)
-	if panel=="bus":
+	if panel=="shift": update_shift(delta)
+	elif panel=="bus":
 		bus_clock+=delta
 		if bus_clock>=1.2: at_stop(destination)
 	elif panel=="working":
@@ -825,6 +1023,10 @@ func _process(delta):
 		if timer<=0: finish_ticket()
 	elif panel=="":
 		tick(minf(delta,0.12))
+		if pilot() and s.pilot.courier and run.now_minute()>s.pilot.courier.end:
+			run.expire_delivery()
+			persist()
+			notify_user(run.note)
 		if s.hour>=22:
 			arrived=-1
 			required_panel()
@@ -846,6 +1048,14 @@ func _process(delta):
 
 func _draw():
 	hits.clear()
+	if panel in ["pilot_start","pilot_reset"]:
+		draw_texture_rect(BAY,Rect2(0,0,1536,864),false)
+		if panel=="pilot_start": pilot_start_panel()
+		else:
+			dialog("另开云帆试点","flag",345,770,false)
+			txt("新角色出发时会替换原试点存档，标准旅程不受影响。",768,top+48,24,INK,1)
+			duo("pilot_menu","保留原档","pilot_confirm","创建新角色",top+136)
+		return
 	if panel in ["title","story","creator"] or (panel=="restart" and prev_panel=="title"):
 		draw_front()
 		return

@@ -1,7 +1,17 @@
-extends "res://scripts/office_ui.gd"
+extends "res://scripts/shift_ui.gd"
 
 func panels():
 	match panel:
+		"handoff":
+			var d=s.pilot.courier
+			dialog("配送   /   "+City.STOPS[run.delivery_stop()][0],"bolt",350,775,false)
+			txt("到达送货点，限时还剩 %d 分钟。全部签收后到账 %d 元。"%[d.end-run.now_minute(),d.pay],768,top+50,24,INK,1,720)
+			duo("close","稍后再送","dropoff","交给顾客",top+133)
+		"pilot_help": pilot_guide()
+		"shift": shift_panel()
+		"payout": payout_panel()
+		"food": food_panel()
+		"bike": bike_panel()
 		"staff": staff_panel()
 		"brief": brief_panel()
 		"talk": talk_panel()
@@ -46,7 +56,7 @@ func panels():
 			dialog(q[0]+" · "+Tracks.JOBS[s.job][2],"note",534,772)
 			paragraph(q[1],dialog_x+34,top+12,704)
 			for i in 3: button("answer"+str(i),["A","B","C"][i]+"    "+run.answer(i),dialog_x+28,top+106+80*i,716,65)
-			txt("提交消耗 2 小时、%d 体力。答错不计交付，口碑 -5。"%(-run.action("quiz")[3]),768,top+376,22,RED,1)
+			txt("提交消耗 %d 小时、%d 体力。答错不计交付，口碑 -5。"%[run.action("quiz")[1],-run.action("quiz")[3]],768,top+376,22,RED,1)
 		"feedback":
 			dialog(run.note,"note",432,740,false)
 			paragraph(run.report,dialog_x+34,top+17,667)
@@ -108,10 +118,11 @@ func panels():
 			if loss and s.rep<=loss: msg="口碑将归零，你会被辞退。已赚工资保留。"
 			if s.deadline_cash==s.day and left<0: msg="最后期限已到，欠款未补齐将破产！"
 			txt(msg,768,top+155,24,RED if loss or run.overdue() else BLUE,1)
-			txt(("大单未交付，损失垫款 %d 元、口碑 -10"%run.escrow() if run.escrow() else "委托未交付，今晚退 350 元、口碑 -10") if run.missed_job() else ("今晚先发薪 %d 元，再扣账单。"%tonight.pay if last else "19 点前入睡有额外恢复。到期未还本金加收 5% 罚息。"),768,top+207,21,BLUE,1)
+			txt(("大单未交付，损失垫款 %d 元、口碑 -10"%run.escrow() if run.escrow() else "委托未交付，今晚退 %d 元、口碑 -10"%run.contract_advance()) if run.missed_job() else ("今晚先发薪 %d 元，再扣账单。"%tonight.pay if last else "19 点前入睡有额外恢复。到期未还本金加收 5% 罚息。"),768,top+207,21,BLUE,1)
 			var tip="已逾期 %d 元，计入今晚余额预测。"%run.overdue() if run.overdue() else "存款和基金不会自动抵扣，缺钱时可以去银行取回。"
 			if s.deadline==s.day and s.office.bond: tip="急单违约，已付的 %d 元保证金不再返还。"%s.office.bond
 			elif s.office.follow: tip=run.promise_text()
+			if pilot() and not s.office.follow and not s.office.bond: tip="饱腹 %d    今夜健康 %+d    今日餐费 %d 元    外快净收 %d 元"%[run.hunger(),run.health_change(),s.pilot.food_cost,s.pilot.today_extra]
 			txt(tip,768,top+251,21,BLUE,1,744)
 			duo("bank","查账与还款","settle","确认睡觉"+("并月结" if last else ""),top+321)
 		"morning":
@@ -143,7 +154,7 @@ func panels():
 			elif s.office.kind: tip=run.project_brief()+"，成功得 %d 元"%s.bonus
 			if run.overdue(): tip="尚欠 %d 元，第 %d 天结束前补齐。"%[run.overdue(),s.deadline_cash]
 			txt(tip,768,top+128,24,RED if run.overdue() else GREEN,1,733)
-			txt(s.day_log,768,top+183,23,INK,1)
+			txt(s.day_log+("    健康 %+d    饱腹 %d"%[s.pilot.last_health,run.hunger()] if pilot() else ""),768,top+183,23,INK,1,735)
 			duo("close","开始新的一天","today","今日机会 · "+run.city_name(),top+244)
 		_: auxiliary()
 
@@ -187,10 +198,10 @@ func auxiliary():
 				duo("quit","退出游戏","close","继续体验",top+228)
 				txt("体验进度不写入存档。",768,top+338,22,BLUE,1)
 			else:
-				duo("save","立即存档","restart","重新开始",top+152)
+				duo("save","立即存档","pilot_exit" if pilot() else "restart","保存回标题" if pilot() else "重新开始",top+152)
 				duo("quit","保存并退出","close","继续游戏",top+228)
 				txt("行动后自动保存，下次启动继续本局。" if saved_ok else "自动保存失败，请检查磁盘空间。",768,top+338,22,BLUE if saved_ok else RED,1)
-			txt("晴湾市    v0.6.0    /    Godot 4.7",768,top+394,20,MUTE,1)
+			txt("晴湾市    v0.7.0    /    Godot 4.7",768,top+394,20,MUTE,1)
 		"restart":
 			dialog("重新开始","flag",300,620,false)
 			txt("新角色出发时会覆盖本局存档。确定重新开始？",768,top+32,24,INK,1)
@@ -208,7 +219,7 @@ func auxiliary():
 			rule(top+103)
 			txt("第 %d 天    %s    达标 %d 天"%[s.day,run.title(),s.wages],768,top+151,24,INK,1)
 			txt("现金 ¥ %s     专业 %d     口碑 %d"%[money(s.money),s.skill,s.rep],768,top+201,24,BLUE,1)
-			duo("preview_end" if preview else "restart","回到标题" if preview else "重新开始","continue" if win else "quit","继续经营" if win else "退出游戏",top+256)
+			duo("pilot_exit" if pilot() else ("preview_end" if preview else "restart"),"回到标题" if preview or pilot() else "重新开始","continue" if win else "quit","继续经营" if win else "退出游戏",top+256)
 		"promoted":
 			dialog(("转线成功" if switched else "晋升成功")+"   /   "+run.firm()[0],"star",594,775,false)
 			box(dialog_x+36,top,703,210,NAVY,true)

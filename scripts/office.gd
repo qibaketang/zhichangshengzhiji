@@ -27,6 +27,8 @@ func next_workday() -> int:
 	while (day-1)%7>=5: day+=1
 	return day
 
+func office_pay(amount:int) -> int: return amount
+
 func office_morning():
 	var o=s.office
 	o.assistant=false
@@ -36,11 +38,11 @@ func office_morning():
 		"credit": s.rep=mini(100,s.rep+5)
 		"assist": o.assistant=true
 		"fee":
-			cash(480)
+			cash(office_pay(480))
 			s.day_log="顾问费到账后，手头现金 %d 元"%s.money
 		"rival": s.xp+=24
 		"blame": s.rep=maxi(0,s.rep-6)
-	o.recent=Team.FOLLOW[o.follow]
+	o.recent=follow_text()
 	o.follow=""
 	o.tomorrow=0
 	log_item(o.recent)
@@ -48,8 +50,11 @@ func office_morning():
 func request_name() -> String:
 	return Team.ORDERS[s.firm][(month()-1+s.seed)%4]
 
+func follow_text() -> String:
+	return Team.FOLLOW[s.office.follow].replace("480",str(office_pay(480)))
+
 func promise_text() -> String:
-	if s.office.follow: return "第 %d 天早上 · "%s.office.tomorrow+Team.FOLLOW[s.office.follow]
+	if s.office.follow: return "第 %d 天早上 · "%s.office.tomorrow+follow_text()
 	if s.office.assistant: return coworker(1)+"已备好材料，首次成功交付额外 +1 份"
 	return s.office.recent
 
@@ -70,13 +75,14 @@ func request_block() -> String:
 	if s.hour>=12: return "工作日中午前接单"
 	return work_block()
 
+func risk_reward(deposit:int) -> int: return deposit
 func bid(kind:String) -> Dictionary:
 	var high=kind=="invest"
 	var pair=kind=="pair"
 	var deposit=int(salary()*0.5) if high else 0
-	var pay=2000+project_extra()
+	var pay=office_pay(2000)+project_extra()
 	if pair: pay=int(pay*0.5)
-	if high: pay+=deposit
+	if high: pay+=risk_reward(deposit)
 	return {"goal":(12 if high else (4 if pair else 7)),
 		"penalty":(30 if high else (8 if pair else 18)),"cash":pay,"bond":deposit}
 
@@ -127,7 +133,7 @@ func headline() -> Array:
 	if slot==2 and trust(0)>=3:
 		return [0,"负责人给你开了留任价",coworker(0)+"听说客户想挖你，赶在下班前替你争取到一笔留任奖。",[
 			["offer","考虑客户的邀请",("收到免试用的研发合同" if dev() else "立刻拿到 660 元签约意向金")+"，负责人信任 -1，口碑 -5"],
-			["retain","收下留任奖","现金 +760，消耗 1 点负责人信任"]]]
+			["retain","收下留任奖","现金 +%d，消耗 1 点负责人信任"%office_pay(760)]]]
 	match slot:
 		0: return [2,"汇报里少了你的名字",rival+"把成果发进了客户群，署名栏里只有一个人。现在群里都在道贺。",[
 			["proof","贴出修改记录，要求补署名","绩效 +18，"+rival+"信任 -1，下个工作日口碑 +5"],
@@ -137,7 +143,7 @@ func headline() -> Array:
 			["cover","替团队扛下这次失误",peer+"信任 +2，下个工作日口碑 -6"]]]
 		2: return [0,"客户想挖你走","客户看中了你的方案，介绍了另一家公司的职位。对方只等你一句话。" if dev() else "客户想把你挖去当驻场顾问，愿意先付一笔意向金。",[
 			["offer","接下私下邀约",("收到免试用的研发合同" if dev() else "立刻拿到 660 元签约意向金")+"，负责人信任 -1，口碑 -5"],
-			["consult","留下，换一次顾问合作","负责人信任 +1，下个工作日收到 480 元顾问费"]]]
+			["consult","留下，换一次顾问合作","负责人信任 +1，下个工作日收到 %d 元顾问费"%office_pay(480)]]]
 		3: return [1,"贵人相助",peer+"接通了老客户的电话。今晚有半个小时的空档，想拿来做什么？",[
 			["mentor","请前辈指点","专业 +3，绩效 +12"],
 			["partner","把搭档介绍给老客户",peer+"信任 +1，下个工作日首次交付额外 +1 份"]]]
@@ -147,7 +153,7 @@ func headline() -> Array:
 
 func evening() -> Array:
 	return [0,"临时加班","客户又发来一页修改意见。留下能拿一笔现钱，可今晚的夜市就快来不及了。",[
-		["stay","留下加班，帮客户收尾","2 小时，体力 -22，心情 -10，现金 +360，项目 +2 点"],
+		["stay","留下加班，帮客户收尾","2 小时，体力 -22，心情 -10，现金 +%d，项目 +2 点"%office_pay(360)],
 		["leave","按时下班，留点时间给自己","心情 +8，仍可去夜市、接单或回家休息"]]]
 
 func office_scene(id:String) -> Array:
@@ -168,7 +174,7 @@ func office_scene(id:String) -> Array:
 		[["lunch","请搭档吃便当","1 小时，现金 -60，体力 +15，信任 +1"],
 		["help","请搭档帮忙收尾","信任达到 2 可用，消耗 1 信任，项目 +2 点"]],
 		[["spar","切磋业务","1 小时，体力 -10，专业 +2，信任 +1"],
-		["leads","一起见老客户","信任达到 3 可用，消耗 2 信任，现金 +420，绩效 +15"]]]
+		["leads","一起见老客户","信任达到 3 可用，消耗 2 信任，现金 +%d，绩效 +15"%office_pay(420)]]]
 	var greeting=Team.STAFF[s.firm][i]
 	return [i,coworker(i)+"  /  "+greeting[1],greeting[3 if trust(i)>=3 else 2]+"  每天只能找一位同事单独交流。",task[i]]
 
@@ -239,7 +245,7 @@ func decide(id:String,index:int) -> bool:
 			s.rep=mini(100,s.rep+8)
 			change_trust(0,1)
 		"retain":
-			cash(760)
+			cash(office_pay(760))
 			change_trust(0,-1)
 		"proof":
 			s.xp+=18
@@ -284,7 +290,7 @@ func decide(id:String,index:int) -> bool:
 			s.hour+=2
 			s.energy-=22
 			s.mood=maxi(0,s.mood-10)
-			cash(360)
+			cash(office_pay(360))
 			points=2
 		"leave": s.mood=mini(100,s.mood+8)
 		"focus": s.energy=mini(s.energy+12,100)
@@ -319,7 +325,7 @@ func decide(id:String,index:int) -> bool:
 			change_trust(2,1)
 		"leads":
 			change_trust(2,-2)
-			cash(420)
+			cash(office_pay(420))
 			s.xp+=15
 	if follow:
 		o.tomorrow=next_workday()

@@ -208,10 +208,11 @@ func join_company(id:int,job:String="") -> bool:
 
 func contest() -> bool:
 	return dev() and s.rival_day>0 and not s.rival_win and s.day>=s.rival_day and s.day<=s.spotlight and not weekend()
+func contest_income() -> int: return 400
 func check_contest():
 	if not contest() or not s.paid or s.done<target()+1: return
 	s.rival_win=true
 	s.xp+=45
-	cash(400)
-	notice="赢得交付赛！奖金 400 元，绩效 +45，晋升绩效门槛降低 25%"
+	cash(contest_income())
+	notice="赢得交付赛！奖金 %d 元，绩效 +45，晋升绩效门槛降低 25%%"%contest_income()
 	log_item(notice)
