@@ -3,7 +3,7 @@ extends RefCounted
 const RATE=1.2
 const ODDS=[0,0,4,8,14,22,32,45,60,76,91,100]
 const MULTIPLIERS=[1.0,1.4,1.8,2.4,3.0]
-const TAP_GRACE=0.45
+const TAP_GRACE=0.2
 const EPS=0.000001
 
 static func start(seed_value:int) -> Dictionary:
