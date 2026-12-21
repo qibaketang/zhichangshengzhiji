@@ -36,8 +36,8 @@ func _ready():
 	groove.stream=preload("res://assets/fish/groove.wav")
 	groove.stream.loop_mode=AudioStreamWAV.LOOP_FORWARD
 	groove.stream.loop_end=roundi(groove.stream.get_length()*groove.stream.mix_rate)
-	for key in ["splash","switch","combo","alert","safe","caught","win","point","proud","cover",
-		"ready","risk","combo2","combo3","combo4","keys0","keys1","keys2"]:
+	for key in ["splash","switch","combo","turn","safe","caught","win","point","proud","cover",
+		"ready","rustle","bluff","combo2","combo3","combo4","keys0","keys1","keys2"]:
 		tunes[key]=load("res://assets/fish/"+key+".wav")
 	for key in ["coast","select","bonus","rest","bad"]:
 		var path="res://assets/"+key+".wav"
@@ -880,7 +880,7 @@ func fish_music():
 		cue.stop()
 		desk_fx.stop()
 		reward_fx.stop()
-	if not active or not music:
+	if not active or not music or (panel=="fish_end" and fish_round.result=="caught"):
 		sneak.stop()
 		groove.stop()
 		return
@@ -901,27 +901,27 @@ func fish_sound(player:AudioStreamPlayer,key:String,db:float,pitch:float=1.0):
 	player.play()
 
 func fish_cue(key:String):
-	fish_sound(cue,key,-4 if key=="alert" else -8)
+	fish_sound(cue,key,-5 if key=="caught" else -8)
 
 func clear_streak():
 	fish_start_score=fish_round.score
 	fish_gain=0.0
 	fish_flash=0.0
 	fish_gain_time=0.0
+	fish_bluff=0.0
 	next_typing=.55
 
 func mix_fish(dt:float):
-	var away=fish_round.phase=="away"
-	var danger=not away and fish_keys!=0
+	var turning=fish_round.phase=="turn"
 	var tier=Fish.tier(fish_round)
 	if music and not testing:
-		var target=-16.0+tier*1.7 if away and fish_keys else -60.0
+		var target=-16.0+tier*1.7 if fish_keys else -60.0
 		groove.volume_db=move_toward(groove.volume_db,target,dt*90)
-		sneak.volume_db=move_toward(sneak.volume_db,-23.0 if danger else (-13.0 if away else -16.0),dt*56)
-	if not fish_keys:
+		sneak.volume_db=move_toward(sneak.volume_db,-16.0 if turning else -13.0,dt*56)
+	if not fish_keys and not turning:
 		next_typing-=dt
 		if next_typing<=0:
-			fish_sound(desk_fx,"keys"+str(typing_key%3),-11 if away else -8)
+			fish_sound(desk_fx,"keys"+str(typing_key%3),-8 if fish_round.phase=="watch" else -11)
 			next_typing=[1.15,.76,1.48,.93][typing_key%4]
 			typing_key+=1
 
@@ -992,14 +992,12 @@ func hold_fish(mask:int,down:bool):
 	if fish_keys:
 		clear_streak()
 		desk_fx.stop()
-		if fish_round.phase=="away": play("splash")
-		else: fish_cue("alert")
+		if fish_round.phase!="watch": play("splash")
 	else:
 		fish_gain_time=1.15 if fish_gain>=.05 else 0.0
 		fish_flash=0.0
 		next_typing=.23
 		play("switch")
-		if fish_round.phase!="away": fish_cue("cover")
 	update_fish(0.0)
 
 func fish_input(event) -> bool:
@@ -1029,9 +1027,10 @@ func update_fish(dt:float):
 	var old_phase=fish_round.phase
 	var before=Fish.tier(fish_round)
 	var old_second=floori(fish_round.chain+Fish.EPS)
-	var old_risk=Fish.chance(fish_round)
+	var old_turn_time=fish_round.turn_time
 	dt=minf(dt,.1)
 	fish_flash=maxf(0.0,fish_flash-dt)
+	fish_bluff=maxf(0.0,fish_bluff-dt)
 	fish_gain_time=maxf(0.0,fish_gain_time-dt)
 	Fish.tick(fish_round,dt,fish_keys!=0)
 	if fish_keys: fish_gain=fish_round.score-fish_start_score
@@ -1042,26 +1041,35 @@ func update_fish(dt:float):
 			fish_summary=run.finish_fish()
 			persist()
 		show_panel("fish_end")
+		fx.stop()
 		fish_music()
 		fish_cue("win" if fish_round.result=="win" else "caught")
 		return
 	mix_fish(dt)
 	if fish_round.phase!=old_phase:
-		if fish_round.phase=="turn":
-			reward_fx.stop()
-			desk_fx.stop()
-			fish_cue("alert" if fish_keys else "proud")
-		elif fish_round.phase=="away":
-			fish_cue("safe")
-			clear_streak()
-	elif fish_keys and fish_round.phase=="away":
+		match fish_round.phase:
+			"suspect":
+				fish_sound(desk_fx,"rustle",-12)
+				next_typing=.5
+			"turn":
+				desk_fx.stop()
+				# Same sound and timing for the start of all three gestures.
+				fish_cue("turn")
+			"watch":
+				fish_cue("cover" if fish_gain_time>0 else "proud")
+			"away":
+				if old_phase=="watch":
+					fish_cue("safe")
+				elif old_phase=="turn" and fish_keys and fish_round.chain>=old_turn_time:
+					fish_bluff=1.25
+					fish_cue("bluff")
+	if fish_keys:
 		var tier=Fish.tier(fish_round)
 		if tier>before:
 			fish_flash=.95
 			fish_sound(reward_fx,"combo" if tier==1 else "combo"+str(tier),-7)
 		elif floori(fish_round.chain+Fish.EPS)>old_second:
 			fish_sound(reward_fx,"point",-13,1.0+tier*.12)
-		if old_risk<45 and Fish.chance(fish_round)>=45: fish_sound(desk_fx,"risk",-9)
 	if not fish_trial and shift_save>=4.0:
 		shift_save=0.0
 		persist()

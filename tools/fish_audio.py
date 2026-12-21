@@ -88,7 +88,6 @@ def effect(name, kind, sequence, peak, bend=0):
 effect("splash", "keys", [(0, 69, .10), (.064, 76, .15)], .48, .40)
 effect("switch", "brush", [(0, 70, .054), (.05, 63, .06)], .42)
 effect("combo", "bell", [(0, 81, .12), (.082, 88, .19)], .37)
-effect("alert", "bell", [(0, 84, .17), (.116, 90, .26)], .88, -.035)
 effect("safe", "pluck", [(0, 67, .13), (.09, 72, .18)], .42)
 effect("caught", "bass", [(0, 56, .23), (.19, 53, .23), (.40, 47, .58)], .83, -.12)
 effect("win", "bell", [(0, 72, .35), (.105, 76, .36), (.21, 79, .38), (.32, 83, .39),
@@ -130,8 +129,32 @@ effect("point", "keys", [(0, 74, .11)], .33, .19)
 effect("proud", "pluck", [(0, 72, .15), (.08, 76, .14), (.16, 79, .26), (.16, 83, .23)], .63)
 effect("cover", "keys", [(0, 64, .11), (.07, 71, .18), (.16, 76, .25)], .56, .018)
 effect("ready", "pluck", [(0, 60, .12), (.11, 67, .12), (.22, 72, .28)], .62)
-effect("risk", "bass", [(0, 49, .14), (.18, 48, .19)], .48, -.12)
 effect("combo2", "bell", [(0, 76, .18), (.069, 81, .21), (.14, 84, .28)], .49)
 effect("combo3", "bell", [(0, 76, .15), (.058, 79, .16), (.12, 83, .2), (.18, 86, .31)], .55)
 effect("combo4", "bell", [(0, 76, .17), (.05, 79, .19), (.10, 83, .19),
                          (.15, 86, .25), (.21, 88, .38), (.21, 81, .41)], .64)
+
+
+# Two bands of filtered noise for the fabric, with a muted clipboard knock.
+# All three turn types use the same clip. The sound never announces a check.
+def fabric(name, duration, swipes, knock, peak):
+    track = [0.] * round(duration*R)
+    for at, length, amount in swipes:
+        bass, body, air = 0., 0., 0.
+        for j in range(round(length*R)):
+            x = j / (length*R)
+            noise = rand.uniform(-1, 1)
+            bass += .044 * (noise - bass)
+            body += (.25 + .10*x) * (noise - body)
+            air += .60 * (noise - air)
+            grain = 1 + .17*sin(44*x) + .08*sin(117*x)
+            track[round(at*R)+j] += amount * sin(math.pi*x)**2 * grain * (body-bass + .25*(air-body))
+    if knock:
+        tone(track, .086, 47, .105, .33, "bass", -.14)
+        tone(track, .098, 60, .08, .12, "pluck")
+    write(name, track, peak)
+
+
+fabric("rustle", .40, [(0, .21, .65), (.16, .22, .42)], False, .48)
+fabric("turn", .26, [(0, .14, 1.), (.054, .19, .64)], True, .67)
+effect("bluff", "pluck", [(0, 71, .14), (.066, 76, .19), (.134, 83, .32)], .56)

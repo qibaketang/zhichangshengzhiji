@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://y1u3uxdo06hj"
-path="res://.godot/imported/risk.wav-657b83113748a9d1bb4e4e23e1558c8b.sample"
+uid="uid://bobm5rc57jutb"
+path="res://.godot/imported/turn.wav-f19a2ffa9e8b671240b340ec6c6cfde1.sample"
 
 [deps]
 
-source_file="res://assets/fish/risk.wav"
-dest_files=["res://.godot/imported/risk.wav-657b83113748a9d1bb4e4e23e1558c8b.sample"]
+source_file="res://assets/fish/turn.wav"
+dest_files=["res://.godot/imported/turn.wav-f19a2ffa9e8b671240b340ec6c6cfde1.sample"]
 
 [params]
 

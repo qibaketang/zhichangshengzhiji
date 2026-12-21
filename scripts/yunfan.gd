@@ -67,9 +67,7 @@ func load_state(source:Dictionary) -> bool:
 		if a.key=="trade" and (a.count not in [12,24,40] or a.price not in MARKET_PRICES): return false
 		if a.key in ["regular","quiz","team","batch","late","pitch"] and source.firm!=0: return false
 	if not super(source): return false
-	if fishing():
-		s.pilot.shift.exposure=0.0
-		if s.pilot.shift.phase!="away": s.pilot.shift.step=0
+	if fishing(): Fish.upgrade(s.pilot.shift)
 	return true
 
 func advance(real_seconds:float):

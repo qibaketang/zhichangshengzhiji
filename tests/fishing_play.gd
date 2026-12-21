@@ -10,8 +10,8 @@ var mouse=true
 var max_sample=0.0
 var frames=0
 var audio_frames=0
-var alerts=0
-var proud=0
+var turns=[]
+var kept=0
 var good_cues=true
 var layers=false
 
@@ -40,6 +40,8 @@ func start():
 	game.activate("fish_demo")
 	await create_timer(.55).timeout
 	game.activate("fish_go")
+	# A deterministic run with both feints and both kinds of inspection.
+	game.fish_round=game.Fish.start(11)
 	began=Time.get_ticks_msec()
 	var a=game.fish_round
 	while not a.result and Time.get_ticks_msec()-began<160000:
@@ -47,25 +49,32 @@ func start():
 		frames+=1
 		if game.panel=="fish_pause": game.activate("fish_go")
 		if a.phase!=previous:
+			var was=previous
 			previous=a.phase
-			reaction=a.elapsed+(.55 if a.phase=="away" else .85)
-			if a.phase=="away": mouse=not mouse
-			if a.phase=="turn":
-				good_cues=good_cues and game.cue.stream==game.tunes["alert" if down else "proud"] and game.Fish.chance(a)==0
-				if down: alerts+=1
-				else: proud+=1
-				print("Turn ",a.elapsed," progress ",a.score," alert ",down)
+			if a.phase=="away":
+				if was=="turn" and down and a.chain>0: kept+=1
+				if not down: mouse=not mouse
+				reaction=a.elapsed+.5
+			elif a.phase=="turn":
+				good_cues=good_cues and game.cue.stream==game.tunes.turn and game.Fish.chance(a)==0
+				turns.append(a.kind)
+				reaction=a.elapsed+.28
+			elif a.phase=="watch":
+				good_cues=good_cues and game.cue.stream in [game.tunes.cover,game.tunes.proud]
 		if game.sneak.playing and game.groove.playing and game.groove.volume_db>-20: layers=true
 		if not a.result and a.elapsed>=reaction:
-			var want=a.phase=="away" and game.Fish.chance(a)<45
-			if down!=want: hold(want)
+			if game.Fish.open_phase(a.phase):
+				var want=game.Fish.chance(a)<40
+				if down!=want: hold(want)
+			elif down and a.phase=="turn" and a.kind!="feint":
+				hold(false)
 		var n=capture.get_frames_available()
 		if n>0:
 			audio_frames+=n
 			for sample in capture.get_buffer(n): max_sample=maxf(max_sample,absf(sample.x))
 	var actual=(Time.get_ticks_msec()-began)/1000.0
-	var ok=game.panel=="fish_end" and a.result=="win" and actual<=135 and layers and good_cues and max_sample>.01 and max_sample<1.0
-	print("CUES matched ",good_cues," alerts ",alerts," proud ",proud," dynamic music ",layers)
+	var ok=game.panel=="fish_end" and a.result=="win" and actual<=135 and kept>0 and "normal" in turns and "quick" in turns and layers and good_cues and max_sample>.01 and max_sample<1.0
+	print("CUES matched ",good_cues," turns ",turns," kept ",kept," dynamic music ",layers)
 	print("PLAY ",a.result," elapsed ",a.elapsed," wall ",actual," checks ",a.checks," frames ",frames," audio frames ",audio_frames," peak ",max_sample," ok ",ok)
 	# Let the win sting finish, then stop playback before releasing the mixer.
 	await create_timer(1.2).timeout

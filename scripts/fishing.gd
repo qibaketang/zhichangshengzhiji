@@ -1,30 +1,59 @@
 extends RefCounted
-# A roll happens at the end of each away second. No wall-clock deadline.
-const RATE=1.2
-const ODDS=[0,0,4,8,14,22,32,45,60,76,91,100]
+# The gauge gives the actual probability for the next one-second roll.
+const RATE=.84
+const ODDS=[0,0,2,4,7,10,15,22,30,40,55,70,85,100]
 const MULTIPLIERS=[1.0,1.4,1.8,2.4,3.0]
-const TAP_GRACE=0.2
+const TURNS={"feint":[.5,1.0],"normal":[.6,.9],"quick":[.35,.5]}
 const EPS=0.000001
 
 static func start(seed_value:int) -> Dictionary:
 	var rng=RandomNumberGenerator.new()
 	rng.seed=seed_value
 	return {"key":"fish","phase":"away","left":1.0,"elapsed":0.0,"score":0.0,
-		"chain":0.0,"best":0.0,"checks":0,"step":0,"rng":rng.state,"result":"","exposure":0.0}
+		"chain":0.0,"best":0.0,"checks":0,"step":0,"rng":rng.state,"result":"",
+		"kind":"","turn_time":0.0,"feints":0}
+
+static func open_phase(phase:String) -> bool:
+	return phase in ["away","suspect"]
 
 static func valid(a:Dictionary) -> bool:
 	var schema=start(1)
 	for k in schema:
-		if k=="exposure" and not a.has(k): continue # v0.8.0 in-flight saves
+		if not a.has("kind") and k in ["kind","turn_time","feints"]: continue
 		if not a.has(k) or typeof(a[k])!=typeof(schema[k]): return false
-	if a.key!="fish" or a.result!="" or a.phase not in ["away","turn","watch"]: return false
+	if a.key!="fish" or a.result!="" or a.phase not in ["away","suspect","turn","watch"]: return false
 	if a.step not in range(ODDS.size()) or a.checks<0: return false
 	if not (is_finite(a.elapsed) and a.elapsed>=0 and a.score>=0 and a.score<100): return false
-	if not (a.chain>=0 and a.best>=a.chain and a.best<=13): return false
-	return a.left>0 and a.left<=({"away":1.0,"turn":1.5,"watch":4.0}[a.phase])
+	# Consecutive feints can carry a streak past an entire probability cycle.
+	if not (a.chain>=0 and a.best>=a.chain and a.best<=a.elapsed+EPS): return false
+	if not a.has("kind"):
+		return a.left>0 and a.left<=({"away":1.0,"turn":1.5,"watch":4.0}.get(a.phase,0.0))
+	if a.feints<0: return false
+	if a.phase=="turn":
+		if not TURNS.has(a.kind): return false
+		var bounds=TURNS[a.kind]
+		return a.step==0 and a.left>0 and a.left<=a.turn_time and a.turn_time>=bounds[0] and a.turn_time<=bounds[1]
+	if a.kind!="" or a.turn_time!=0.0: return false
+	if a.phase=="watch": return a.step==0 and a.left>0 and a.left<=2.0
+	return a.left>0 and a.left<=1.0
+
+static func upgrade(a:Dictionary):
+	# Existing 0.8 saves resume paused, without redrawing a pending check.
+	if a.has("kind"): return
+	a.erase("exposure")
+	a.merge({"kind":"","turn_time":0.0,"feints":0})
+	if a.phase=="turn":
+		a.step=0
+		a.kind="normal"
+		a.turn_time=.9
+		a.left=minf(a.left,.9)
+	elif a.phase=="watch":
+		a.step=0
+		a.left=minf(a.left,2.0)
+	elif a.step>=4: a.phase="suspect"
 
 static func chance(a:Dictionary) -> int:
-	return ODDS[a.step] if a.phase=="away" else 0
+	return ODDS[a.step] if open_phase(a.phase) else 0
 
 static func tier(a:Dictionary) -> int:
 	return mini(MULTIPLIERS.size()-1,floori((a.chain+EPS)/2.0))
@@ -36,37 +65,46 @@ static func transition(a:Dictionary):
 	var rng=RandomNumberGenerator.new()
 	rng.state=a.rng
 	match a.phase:
-		"away":
-			var risk=chance(a)
-			if rng.randi_range(1,100)<=risk:
+		"away","suspect":
+			if rng.randi_range(1,100)<=chance(a):
+				var roll=rng.randi_range(1,100)
+				a.kind="feint" if roll<=30 else ("normal" if roll<=80 else "quick")
+				var bounds=TURNS[a.kind]
+				a.turn_time=rng.randf_range(bounds[0],bounds[1])
 				a.phase="turn"
-				a.left=1.5-0.003*risk
+				a.left=a.turn_time
 				a.step=0
 			else:
 				a.step+=1
+				if a.step>=4: a.phase="suspect"
 				a.left=1.0
 		"turn":
-			a.phase="watch"
-			a.left=rng.randf_range(1.5,2.2)
-			a.checks+=1
+			if a.kind=="feint":
+				a.feints+=1
+				a.phase="away"
+				a.left=1.0
+			else:
+				a.phase="watch"
+				a.left=rng.randf_range(1.2,2.0)
+				a.checks+=1
+			a.kind=""
+			a.turn_time=0.0
 		"watch":
 			a.phase="away"
-			a.step=0
-			a.exposure=0.0
-			a.chain=0.0
 			a.left=1.0
 	a.rng=rng.state
 
-# Never award points during a turn or inspection. A tap near either edge gets
-# the same grace period. Holding throughout the warning still loses on sight.
+# A press while watched must fail even when press and release share a frame.
+# Until the gaze lands, a held streak keeps scoring through the turn.
 static func tick(a:Dictionary,dt:float,held:bool):
 	if a.result: return
-	if not held:
-		a.chain=0.0
-		a.exposure=0.0
+	if not held: a.chain=0.0
+	elif a.phase=="watch":
+		a.result="caught"
+		return
 	while dt>EPS and not a.result:
 		var span=minf(dt,a.left)
-		if held and a.phase=="away":
+		if held:
 			var rate=RATE*combo(a)
 			if tier(a)<MULTIPLIERS.size()-1:
 				span=minf(span,(tier(a)+1)*2.0-a.chain)
@@ -74,16 +112,14 @@ static func tick(a:Dictionary,dt:float,held:bool):
 			a.score+=span*rate
 			a.chain+=span
 			a.best=maxf(a.best,a.chain)
-		elif held:
-			if a.phase=="watch": span=minf(span,maxf(0,TAP_GRACE-a.exposure))
-			a.exposure+=span
 		dt-=span
 		a.elapsed+=span
 		a.left-=span
+		if a.left<=EPS:
+			transition(a)
+			if held and a.phase=="watch":
+				a.result="caught"
+				return
 		if a.score>=100.0-EPS:
 			a.score=100.0
 			a.result="win"
-		elif held and a.exposure>=TAP_GRACE-EPS and (a.phase=="watch" or (a.phase=="turn" and a.left<=EPS)):
-			a.result="caught"
-		elif a.left<=EPS:
-			transition(a)

@@ -26,27 +26,42 @@ func start():
 	a.score=63.4
 	a.chain=5.3
 	a.best=7.0
+	a.phase="suspect"
 	a.step=6
 	a.left=.7
 	game.fish_keys=1
-	game.fish_gain=8.57
+	game.fish_gain=6.00
 	game.fish_flash=.51
 	await shot("play")
-	a.step=9
+	a.step=11
 	a.chain=8.5
 	a.best=8.5
-	game.fish_gain=17.64
+	game.fish_gain=12.35
+	game.fish_start_score=a.score-game.fish_gain
 	await shot("red")
-	a.left=.5
+	a.turn_time=.75
+	a.left=.62
 	a.phase="turn"
+	a.kind="feint"
 	a.step=0
+	await shot("glance")
+	a.left=.39
+	await shot("feint")
+	var turn=a.duplicate()
+	for i in 5: game.update_fish(.1)
+	await shot("kept")
+	a.merge(turn,true)
+	game.fish_gain=a.score-game.fish_start_score
+	game.fish_bluff=0
+	a.kind="normal"
 	await shot("turn")
 	game.hold_fish(1,false)
 	await shot("cover")
-	a.phase="watch"
+	for i in 4: game.update_fish(.1)
 	a.left=.9
 	game.fish_gain_time=0.0
 	a.checks=6
+	a.feints=2
 	await shot("proud")
 	a.phase="away"
 	await shot("work")
@@ -55,7 +70,6 @@ func start():
 	game.activate("fish_go")
 	a.phase="watch"
 	game.hold_fish(2,true)
-	for i in 5: game.update_fish(.1)
 	await shot("caught")
 	game.activate("fish_leave")
 	game.activate("pilot")
@@ -69,7 +83,8 @@ func start():
 	a=game.fish_round
 	a.elapsed=107.3
 	a.score=99.99
-	a.checks=10
+	a.checks=7
+	a.feints=3
 	a.best=7.2
 	a.chain=4.7
 	game.hold_fish(1,true)
