@@ -3,7 +3,7 @@ extends RefCounted
 const RATE=.84
 const ODDS=[0,0,2,4,7,10,15,22,30,40,55,70,85,100]
 const MULTIPLIERS=[1.0,1.4,1.8,2.4,3.0]
-const TURNS={"feint":[.5,1.0],"normal":[.6,.9],"quick":[.35,.5]}
+const TURNS={"feint":[.5,1.0],"normal":[.6,.9],"quick":[.35,.5],"snap":[.16,.22]}
 const EPS=0.000001
 
 static func start(seed_value:int) -> Dictionary:
@@ -32,7 +32,7 @@ static func valid(a:Dictionary) -> bool:
 	if a.phase=="turn":
 		if not TURNS.has(a.kind): return false
 		var bounds=TURNS[a.kind]
-		return a.step==0 and a.left>0 and a.left<=a.turn_time and a.turn_time>=bounds[0] and a.turn_time<=bounds[1]
+		return a.left>0 and a.left<=a.turn_time and a.turn_time>=bounds[0] and a.turn_time<=bounds[1]
 	if a.kind!="" or a.turn_time!=0.0: return false
 	if a.phase=="watch": return a.step==0 and a.left>0 and a.left<=2.0
 	return a.left>0 and a.left<=1.0
@@ -53,7 +53,19 @@ static func upgrade(a:Dictionary):
 	elif a.step>=4: a.phase="suspect"
 
 static func chance(a:Dictionary) -> int:
-	return ODDS[a.step] if open_phase(a.phase) else 0
+	# Freeze the gauge through every head turn. Dropping it sooner would give away a feint.
+	return 0 if a.phase=="watch" else ODDS[a.step]
+
+# Conditional share of turns, in basis points. Replace ordinary checks only,
+# so the gauge remains accurate and the initial safe window stays intact.
+static func snap_weight(elapsed:float) -> int:
+	return roundi(lerpf(180.0,400.0,clampf(elapsed/100.0,0.0,1.0)))
+
+static func turn_kind(roll:int,elapsed:float) -> String:
+	if roll<=3000: return "feint"
+	if roll>8000: return "quick"
+	if roll<=3000+snap_weight(elapsed): return "snap"
+	return "normal"
 
 static func tier(a:Dictionary) -> int:
 	return mini(MULTIPLIERS.size()-1,floori((a.chain+EPS)/2.0))
@@ -67,13 +79,11 @@ static func transition(a:Dictionary):
 	match a.phase:
 		"away","suspect":
 			if rng.randi_range(1,100)<=chance(a):
-				var roll=rng.randi_range(1,100)
-				a.kind="feint" if roll<=30 else ("normal" if roll<=80 else "quick")
+				a.kind=turn_kind(rng.randi_range(1,10000),a.elapsed)
 				var bounds=TURNS[a.kind]
-				a.turn_time=rng.randf_range(bounds[0],bounds[1])
+				a.turn_time=clampf(rng.randf_range(bounds[0],bounds[1]),bounds[0],bounds[1])
 				a.phase="turn"
 				a.left=a.turn_time
-				a.step=0
 			else:
 				a.step+=1
 				if a.step>=4: a.phase="suspect"
@@ -81,10 +91,11 @@ static func transition(a:Dictionary):
 		"turn":
 			if a.kind=="feint":
 				a.feints+=1
-				a.phase="away"
+				a.phase="suspect" if a.step>=4 else "away"
 				a.left=1.0
 			else:
 				a.phase="watch"
+				a.step=0
 				a.left=rng.randf_range(1.2,2.0)
 				a.checks+=1
 			a.kind=""
@@ -116,9 +127,11 @@ static func tick(a:Dictionary,dt:float,held:bool):
 		a.elapsed+=span
 		a.left-=span
 		if a.left<=EPS:
+			var was_snap=a.kind=="snap"
 			transition(a)
 			if held and a.phase=="watch":
 				a.result="caught"
+				a.snap_caught=was_snap
 				return
 		if a.score>=100.0-EPS:
 			a.score=100.0

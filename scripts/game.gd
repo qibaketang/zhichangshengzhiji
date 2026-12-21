@@ -1048,21 +1048,22 @@ func update_fish(dt:float):
 	mix_fish(dt)
 	if fish_round.phase!=old_phase:
 		match fish_round.phase:
-			"suspect":
-				fish_sound(desk_fx,"rustle",-12)
-				next_typing=.5
+			"away","suspect":
+				if old_phase=="turn":
+					# A feint may return straight to high risk, with no fresh safety window.
+					var kept=fish_keys and fish_round.chain>=old_turn_time
+					fish_bluff=1.0 if kept or not fish_keys else 0.0
+					if kept: fish_cue("bluff")
+				elif old_phase=="watch":
+					fish_cue("safe")
+				elif fish_round.phase=="suspect":
+					fish_sound(desk_fx,"rustle",-12)
+					next_typing=.5
 			"turn":
 				desk_fx.stop()
-				# Same sound and timing for the start of all three gestures.
-				fish_cue("turn")
+				fish_sound(cue,"turn",-8,1.45 if fish_round.kind=="snap" else 1.0)
 			"watch":
 				fish_cue("cover" if fish_gain_time>0 else "proud")
-			"away":
-				if old_phase=="watch":
-					fish_cue("safe")
-				elif old_phase=="turn" and fish_keys and fish_round.chain>=old_turn_time:
-					fish_bluff=1.25
-					fish_cue("bluff")
 	if fish_keys:
 		var tier=Fish.tier(fish_round)
 		if tier>before:

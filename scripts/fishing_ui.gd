@@ -168,8 +168,12 @@ func draw_manager(a:Dictionary):
 			var lead=.11 if quick else .22
 			x-=roundi(11*smoothstep(0,lead,age))
 			y-=roundi(4*sin(PI*age/a.turn_time))
-			# The first glance is shared. A feint then looks up and away.
-			if age<lead:
+			# Only the rare snap skips the initial sideways glance.
+			if a.kind=="snap":
+				frame=Rect2(622,5,282,499)
+				x-=roundi(14*age/a.turn_time)
+				y+=roundi(7*age/a.turn_time)
+			elif age<lead:
 				sheet=MANAGER
 				frame=Rect2(647,14,460,825)
 			elif a.kind=="feint":
@@ -216,18 +220,15 @@ func fish_scene(a:Dictionary,playing:bool):
 func fish_gauge(a:Dictionary):
 	var away=Fish.open_phase(a.phase)
 	var odds=Fish.chance(a)
-	# The number is always exact, the bar eases into the new reading over 180 ms.
-	var level=float(odds)
-	if away and a.step>0:
-		level=lerpf(Fish.ODDS[a.step-1],level,smoothstep(0.0,.18,1.0-a.left))
-	var color=MINT.lerp(GOLD,minf(1,level/32.0)).lerp(CORAL,clampf((level-32)/38.0,0,1))
+	# Keep the fill and number in lockstep, including the first frame after a feint.
+	var color=MINT.lerp(GOLD,minf(1,odds/32.0)).lerp(CORAL,clampf((odds-32)/38.0,0,1))
 	var x=959
 	var y=129
 	box(x,y,116,356,DEEP)
 	txt("回头率" if away else ("回头中" if a.phase=="turn" else "检查中"),x+58,y+32,24,LIGHT,1)
-	txt("%d%%"%odds,x+58,y+70,33,color if away else LIGHT,1)
+	txt("%d%%"%odds,x+58,y+70,33,color if a.phase!="watch" else LIGHT,1)
 	slab(x+31,y+96,54,202,Color("050f29"),5)
-	var h=roundi(192*level/100.0)
+	var h=roundi(192*odds/100.0)
 	fill(x+36,y+293-h,44,h,color)
 	fill(x+39,y+293-h,6,h,Color("ffffff55"))
 	for i in 9:
@@ -235,7 +236,7 @@ func fish_gauge(a:Dictionary):
 		fill(x+17,k,9,3,LIGHT)
 		fill(x+90,k,9,3,LIGHT)
 		if i in range(1,8): fill(x+36,k,44,2,Color("0a11293d"))
-	var label={"away":"看同事","suspect":"起疑","turn":"侧身","watch":"看屏幕"}[a.phase]
+	var label={"away":"看同事","suspect":"起疑","turn":"探身" if a.kind=="snap" else "侧身","watch":"看屏幕"}[a.phase]
 	txt(label,x+58,y+322,22,LIGHT,1)
 
 func fish_clock(seconds:int) -> String: return "%02d:%02d"%[floori(seconds/60.0),seconds%60]
@@ -271,9 +272,11 @@ func fish_hud(a:Dictionary,playing:bool):
 		caption="认真工作中，保持松手"
 	elif not playing and a.phase=="turn":
 		caption="嘿，代码写得正起劲"
-	elif fish_bluff>0 and playing:
-		bg=Color("14614e")
-		caption="赌对了！  连击保留 ×%.1f"%Fish.combo(a)
+	elif fish_bluff>0:
+		if playing:
+			bg=Color("14614e")
+			caption="赌对了！  连击保留 ×%.1f"%Fish.combo(a)
+		else: caption="假回头，回头率不变"
 	elif playing:
 		var next=Fish.tier(a)+1
 		var step="已满级" if next==Fish.MULTIPLIERS.size() else "下档 ×%.1f"%Fish.MULTIPLIERS[next]
@@ -300,9 +303,9 @@ func draw_fish():
 			dialog("带薪摸鱼    /    "+("自由试玩" if fish_trial else "云帆科技"),"case",482,856,false)
 			txt("趁领导看别处，摸满 100 点！",768,top+23,33,GREEN,1)
 			txt("按住鼠标左键或空格摸鱼，松开立刻切回工作。",768,top+82,25,INK,1)
-			txt("柱子越红越容易回头。他可能只瞟一眼，也可能突然检查。",768,top+127,24,INK,1)
-			txt("看准眼神！假回头能保连击，盯上屏幕时还在摸鱼就会被抓。",768,top+172,24,RED,1)
-			var hint="刚转开有 2 秒安全期    ·    连摸最高 3 倍    ·    试玩不写入存档"
+			txt("柱子越红，越容易回头。假回头能保住连击，回头率不降。",768,top+127,24,INK,1)
+			txt("越到后面越要提防极速回头。被看到在摸鱼就会被抓！",768,top+172,24,RED,1)
+			var hint="真检查后有 2 秒安全期    ·    连摸最高 3 倍    ·    试玩不写入存档"
 			if not fish_trial: hint="占用 2 小时，成功交付 1 份。被抓口碑 -8、领导信任 -1。"
 			txt(hint,768,top+240,22,BLUE,1)
 			button("fish_leave","返回",450,top+292,210,65)
@@ -334,7 +337,8 @@ func fish_ending(a:Dictionary):
 	dialog_w=824
 	box(dialog_x,562,dialog_w,278,PAPER,false,8)
 	slab(dialog_x+5,567,dialog_w-10,63,tone,5)
-	txt("摸鱼成功！" if won else "被领导抓到了！",768,598,36,LIGHT,1)
+	var caught_text="极速回头，被抓到了！" if a.get("snap_caught",false) else "被领导抓到了！"
+	txt("摸鱼成功！" if won else caught_text,768,598,36,LIGHT,1)
 	var avoided=maxi(0,a.checks-int(a.phase=="watch"))
 	txt("用时 %s    进度 %d / 100    躲过 %d 次检查    假回头 %d 次"%[fish_clock(ceili(a.elapsed)),int(a.score),avoided,a.feints],768,657,24,INK,1,768)
 	if fish_trial:

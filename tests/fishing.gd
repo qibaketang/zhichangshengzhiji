@@ -15,10 +15,12 @@ func check(ok,desc):
 		if failures<=15: printerr("FAIL ",desc)
 
 func timing():
-	# The second profile models variable reactions; neither estimates real player skill.
-	for variable in [false,true]:
+	# Compare the same 0.29 s reaction with and without reading the gauge.
+	# Also retain the variable-reaction profile as a separate difficulty check.
+	var reactive_wins=0
+	for profile in ["reactive","cautious","variable"]:
+		var variable=profile=="variable"
 		var times=[]
-		var losses=0
 		for seed_value in 1000:
 			var a=Fish.start(seed_value)
 			var rng=RandomNumberGenerator.new()
@@ -27,7 +29,7 @@ func timing():
 			while not a.result and a.elapsed<240:
 				if Fish.open_phase(a.phase):
 					if a.step==0: Fish.tick(a,.50,false)
-					down=Fish.chance(a)<40
+					down=profile=="reactive" or Fish.chance(a)<40
 					Fish.tick(a,a.left,down)
 				elif a.phase=="turn":
 					if down:
@@ -35,42 +37,54 @@ func timing():
 						down=false
 					if a.phase=="turn": Fish.tick(a,a.left,false)
 				else: Fish.tick(a,a.left,false)
-			if a.result!="win": losses+=1
-			else: times.append(a.elapsed)
+			if a.result=="win": times.append(a.elapsed)
 		times.sort()
 		var n=times.size()
-		print("1000 RUNS variable ",variable," wins ",n," p05 ",times[int(.05*n)]," median ",times[int(.5*n)]," p95 ",times[int(.95*n)]," longest ",times[-1])
-		check(times[int(.5*n)]>=90 and times[int(.5*n)]<=120,"normal pace")
-		check((losses>=300 and losses<=400) if variable else losses==0,"reaction profiles")
+		check(n>0,"some wins")
+		if n==0: continue
+		print("1000 RUNS ",profile," wins ",n," p05 ",times[int(.05*n)]," median ",times[int(.5*n)]," p95 ",times[int(.95*n)]," longest ",times[-1])
+		check(times[int(.5*n)]>=80 and times[int(.5*n)]<=120,"normal pace")
+		match profile:
+			"reactive":
+				reactive_wins=n
+				check(n>=725 and n<=775,"about 75% when waiting for the turn")
+			"cautious": check(n>reactive_wins,"early releases reward anticipation")
+			"variable": check(n>=450 and n<=650,"variable reaction profile")
 	var expected=[0,0,2,4,7,10,15,22,30,40,55,70,85,100]
 	check(Fish.ODDS==expected,"lower per-second chances")
-	var counts={"feint":0,"normal":0,"quick":0}
+	var counts={"feint":0,"normal":0,"quick":0,"snap":0}
+	for point in [[0,180],[50,290],[100,400],[900,400]]:
+		var split=counts.duplicate()
+		for roll in range(1,10001): split[Fish.turn_kind(roll,point[0])]+=1
+		check(split.feint==3000 and split.quick==2000 and split.snap==point[1] and split.normal==5000-point[1],"snap replaces normal only, capped after 100 s")
 	var good=true
 	var chances=true
 	var frames=true
 	for n in 10000:
 		var a=Fish.start(n)
+		var last_odds=0
 		while Fish.open_phase(a.phase):
-			chances=chances and Fish.chance(a)==expected[a.step]
+			last_odds=Fish.chance(a)
+			chances=chances and last_odds==expected[a.step]
 			Fish.tick(a,1.0,true)
 		var bounds=Fish.TURNS[a.kind]
 		counts[a.kind]+=1
 		good=good and a.phase=="turn" and a.left>=bounds[0] and a.left<=bounds[1] and a.elapsed>=3 and a.elapsed<=14
-		chances=chances and a.step==0 and Fish.chance(a)==0
+		chances=chances and last_odds>0 and Fish.chance(a)==last_odds and Fish.valid(a)
 		if n<100:
 			var b=Fish.start(n)
 			Fish.tick(a,80,true)
 			while not b.result and b.elapsed<80: Fish.tick(b,.016,true)
 			frames=frames and a.result==b.result and absf(a.elapsed-b.elapsed)<.0001 and absf(a.score-b.score)<.001
 	print("10000 FIRST TURNS ",counts)
-	check(abs(counts.feint-3000)<180 and abs(counts.normal-5000)<180 and abs(counts.quick-2000)<180,"30/50/20 split")
-	check(chances and good and frames,"gauge resets, timing bounds and frame-independent results")
+	check(abs(counts.feint-3000)<180 and abs(counts.normal+counts.snap-5000)<180 and abs(counts.quick-2000)<180 and counts.snap>100,"first turn mix")
+	check(chances and good and frames,"gauge freezes, timing bounds and frame-independent results")
 	var idle=Fish.start(54)
 	Fish.tick(idle,900,false)
 	check(idle.result=="" and idle.elapsed>899.99 and idle.score==0 and Fish.valid(idle),"no timeout even after long idle")
-	for kind in ["normal","quick","feint"]:
+	for kind in ["normal","quick","snap","feint"]:
 		var a=Fish.start(21)
-		a.merge({"phase":"turn","kind":kind,"turn_time":Fish.TURNS[kind][0],"elapsed":9.0,"chain":9.0,"best":9.0,"score":12.0},true)
+		a.merge({"phase":"turn","step":10,"kind":kind,"turn_time":Fish.TURNS[kind][0],"elapsed":9.0,"chain":9.0,"best":9.0,"score":12.0},true)
 		a.left=a.turn_time
 		var b=a.duplicate()
 		Fish.tick(a,a.left-.001,true)
@@ -78,13 +92,21 @@ func timing():
 		Fish.tick(a,.001,false)
 		Fish.tick(b,b.left,true)
 		if kind=="feint":
-			check(a.phase=="away" and a.chain==0 and a.feints==1 and a.checks==0,"feint, early release")
-			check(b.phase=="away" and b.feints==1 and b.chain>9 and Fish.combo(b)==3 and not b.result,"call the bluff")
-			Fish.tick(b,1.99,true)
-			check(Fish.chance(b)==0 and b.chain>11 and Fish.valid(b),"safe opening after feint")
+			check(a.phase=="suspect" and Fish.chance(a)==55 and a.chain==0 and a.feints==1 and a.checks==0,"feint, early release")
+			check(b.phase=="suspect" and b.feints==1 and b.chain>9 and Fish.combo(b)==3 and not b.result,"call the bluff")
+			Fish.tick(b,.99,true)
+			check(Fish.chance(b)==55 and b.chain>10 and Fish.valid(b),"feint preserves risk and combo")
+			for step in [2,13]:
+				a.step=step
+				for repeat in 2:
+					a.merge({"phase":"turn","kind":"feint","turn_time":.5,"left":.5},true)
+					Fish.tick(a,.5,false)
+					check(Fish.open_phase(a.phase) and a.step==step and a.left==1.0,"repeated feints preserve low and full risk")
+			Fish.tick(a,1.0,false)
+			check(a.phase=="turn" and Fish.chance(a)==100,"guaranteed next roll at full risk")
 		else:
-			check(a.phase=="watch" and a.left>=1.2 and a.left<=2.0 and not a.result,"release one millisecond early")
-			check(b.result=="caught" and b.phase=="watch" and b.left>=1.2,"caught as soon as gaze lands")
+			check(a.phase=="watch" and a.step==0 and Fish.chance(a)==0 and a.left>=1.2 and a.left<=2.0 and not a.result,"release one millisecond early")
+			check(b.result=="caught" and b.phase=="watch" and b.snap_caught==(kind=="snap") and b.left>=1.2,"caught as soon as gaze lands")
 			var c=a.duplicate()
 			var points=c.score
 			Fish.tick(c,0,true)
@@ -134,10 +156,17 @@ func career():
 	legacy.pilot.shift.merge({"phase":"turn","left":1.33,"exposure":.1},true)
 	check(upgraded.load_state(legacy) and upgraded.s.pilot.shift.kind=="normal" and upgraded.s.pilot.shift.left==.9,"upgrade 0.8.2 turn")
 	var bluff=old.duplicate(true)
-	bluff.pilot.shift.merge({"phase":"turn","kind":"feint","turn_time":.8,"left":.17,"elapsed":18.,"chain":17.,"best":17.},true)
+	bluff.pilot.shift.merge({"phase":"turn","step":11,"kind":"feint","turn_time":.8,"left":.17,"elapsed":18.,"chain":17.,"best":17.},true)
 	check(upgraded.load_state(bluff) and upgraded.s.pilot.shift==bluff.pilot.shift,"preserve pending feint and long combo")
 	Fish.tick(upgraded.s.pilot.shift,.17,true)
-	check(upgraded.s.pilot.shift.feints==1 and upgraded.s.pilot.shift.chain>17,"saved feint cannot reroll")
+	check(upgraded.s.pilot.shift.feints==1 and upgraded.s.pilot.shift.chain>17 and Fish.chance(upgraded.s.pilot.shift)==70,"saved feint cannot reroll")
+	var snap=bluff.duplicate(true)
+	snap.pilot.shift.merge({"kind":"snap","turn_time":.2},true)
+	check(upgraded.load_state(snap) and upgraded.s.pilot.shift==snap.pilot.shift,"preserve pending snap")
+	Fish.tick(upgraded.s.pilot.shift,.17,true)
+	check(upgraded.s.pilot.shift.result=="caught" and upgraded.s.pilot.shift.snap_caught,"resumed snap has no extra grace")
+	bluff.pilot.shift.step=0
+	check(upgraded.load_state(bluff),"resume 0.9.0 turn with already cleared gauge")
 	bluff.pilot.shift.kind="quick"
 	check(not Yunfan.new().load_state(bluff),"reject corrupt turn duration")
 	check(not r.finish_fish(),"cannot finish twice while running")

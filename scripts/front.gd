@@ -74,7 +74,7 @@ func draw_front():
 			button("music","音乐 "+("开" if music else "关"),134,659,170,61,PAPER,"cup")
 			button("quit","退出",318,659,171,61,PAPER,"moon")
 			slab(122,805,385,38,Color("1c203dda"),3)
-			txt("v0.9.0   /   五种体验均不写入存档",314,824,20,LIGHT,1)
+			txt("v0.9.1   /   五种体验均不写入存档",314,824,20,LIGHT,1)
 			if locked:
 				box(359,721,818,80,NAVY)
 				txt("存档版本不兼容或文件损坏。已停止写入，请保留原档。",768,760,24,GOLD,1)

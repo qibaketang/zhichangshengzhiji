@@ -43,7 +43,6 @@ func start():
 	a.left=.62
 	a.phase="turn"
 	a.kind="feint"
-	a.step=0
 	await shot("glance")
 	a.left=.39
 	await shot("feint")
@@ -53,6 +52,11 @@ func start():
 	a.merge(turn,true)
 	game.fish_gain=a.score-game.fish_start_score
 	game.fish_bluff=0
+	a.kind="snap"
+	a.turn_time=.2
+	a.left=.12
+	await shot("snap")
+	a.merge(turn,true)
 	a.kind="normal"
 	await shot("turn")
 	game.hold_fish(1,false)
@@ -71,6 +75,12 @@ func start():
 	a.phase="watch"
 	game.hold_fish(2,true)
 	await shot("caught")
+	game.activate("fish_again")
+	a=game.fish_round
+	a.merge({"phase":"turn","kind":"snap","turn_time":.2,"left":.08,"step":11,"score":74.6,"elapsed":82.0,"best":7.9,"checks":6,"feints":2},true)
+	game.hold_fish(1,true)
+	game.update_fish(.1)
+	await shot("snap_caught")
 	game.activate("fish_leave")
 	game.activate("pilot")
 	game.activate("pilot_quick")

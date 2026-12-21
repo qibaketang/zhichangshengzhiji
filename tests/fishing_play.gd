@@ -40,7 +40,7 @@ func start():
 	game.activate("fish_demo")
 	await create_timer(.55).timeout
 	game.activate("fish_go")
-	# A deterministic run with both feints and both kinds of inspection.
+	# A deterministic run with all four kinds of head turn.
 	game.fish_round=game.Fish.start(11)
 	began=Time.get_ticks_msec()
 	var a=game.fish_round
@@ -51,12 +51,14 @@ func start():
 		if a.phase!=previous:
 			var was=previous
 			previous=a.phase
-			if a.phase=="away":
-				if was=="turn" and down and a.chain>0: kept+=1
+			if was=="turn" and game.Fish.open_phase(a.phase):
+				if down and a.chain>0: kept+=1
+			elif a.phase=="away":
 				if not down: mouse=not mouse
 				reaction=a.elapsed+.5
 			elif a.phase=="turn":
-				good_cues=good_cues and game.cue.stream==game.tunes.turn and game.Fish.chance(a)==0
+				good_cues=good_cues and game.cue.stream==game.tunes.turn and game.Fish.chance(a)>0
+				good_cues=good_cues and is_equal_approx(game.cue.pitch_scale,1.45 if a.kind=="snap" else 1.0)
 				turns.append(a.kind)
 				reaction=a.elapsed+.28
 			elif a.phase=="watch":
@@ -73,7 +75,7 @@ func start():
 			audio_frames+=n
 			for sample in capture.get_buffer(n): max_sample=maxf(max_sample,absf(sample.x))
 	var actual=(Time.get_ticks_msec()-began)/1000.0
-	var ok=game.panel=="fish_end" and a.result=="win" and actual<=135 and kept>0 and "normal" in turns and "quick" in turns and layers and good_cues and max_sample>.01 and max_sample<1.0
+	var ok=game.panel=="fish_end" and a.result=="win" and actual<=135 and kept>0 and "normal" in turns and "quick" in turns and "snap" in turns and layers and good_cues and max_sample>.01 and max_sample<1.0
 	print("CUES matched ",good_cues," turns ",turns," kept ",kept," dynamic music ",layers)
 	print("PLAY ",a.result," elapsed ",a.elapsed," wall ",actual," checks ",a.checks," frames ",frames," audio frames ",audio_frames," peak ",max_sample," ok ",ok)
 	# Let the win sting finish, then stop playback before releasing the mixer.
