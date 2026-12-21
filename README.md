@@ -1,16 +1,16 @@
 # 都市职场逆袭记
 
-Godot 4.7.2 纯 GDScript 单机经营游戏，当前版本 0.9.2。用 Godot 打开 [project.godot](project.godot) 后按 F5。从负债失业开始，在晴湾市面试、打卡、领到第一份月薪，逐步还清欠款，挑战行业传奇或合伙人。操作和经济规则见 [试玩说明](docs/试玩说明.txt)。
+Godot 4.7.2 纯 GDScript 单机经营游戏，当前版本 0.9.3。用 Godot 打开 [project.godot](project.godot) 后按 F5。从负债失业开始，在晴湾市面试、打卡、领到第一份月薪，逐步还清欠款，挑战行业传奇或合伙人。操作和经济规则见 [试玩说明](docs/试玩说明.txt)。
 
-## v0.9.2 带薪摸鱼 · 冒险加分
+## v0.9.3 云帆科技 · 功能开发
 
-![带薪摸鱼](docs/fishing/play.png)
+![云帆科技工位](docs/fishing/office.png)
 
-从标题点 **带薪摸鱼** 或传入 `-- --fish`，自由试玩不写存档。生存试点里到云帆科技打卡，点[工位第一项](docs/fishing/office.png)开始，每天可挑战一次。认真开发仍可选。
+打卡后选择第一项「功能开发」，查看[工作说明](docs/fishing/brief.png)。按需求编写代码，进度满 100 后自动提交，计入[今日交付](docs/fishing/after_work.png)。每次占用 2 个游戏小时，每天一次。第二项「处理工单」保留连接模块和排查错位的玩法。
 
-按住鼠标左键或空格切到钓鱼游戏，松开切回[工作界面](docs/fishing/work.png)。连续摸鱼 2、4、6、8 秒逐档提速，连击最高 3 倍。回头率 40% 时，每秒得分额外增加 40%。[回头率满格](docs/fishing/max_risk.png)时，每秒得分翻倍，下一次判定必定回头。累计 100 点即[完成交付](docs/fishing/win.png)，一局约 1 分钟，无倒计时和超时惩罚。
+从标题点 **功能开发** 或传入 `-- --fish` 可自由试玩，不写存档。按住鼠标左键或空格[推进任务](docs/fishing/play.png)，松开切回[工作界面](docs/fishing/work.png)。连续按住 2、4、6、8 秒逐档提速，连击最高 3 倍。回头率 40% 时，每秒得分额外增加 40%。[回头率满格](docs/fishing/max_risk.png)时，每秒得分翻倍，下一次判定必定回头。累计 100 点即[完成交付](docs/fishing/win.png)，一局约 1 分钟，无倒计时和超时惩罚。
 
-领导背对时，[竖柱](docs/fishing/red.png)显示下一秒的回头概率。[侧身](docs/fishing/glance.png)后，他可能[抬眼看别处](docs/fishing/feint.png)，也可能[向电脑探身](docs/fishing/turn.png)。赌中假回头可以[保住连击](docs/fishing/kept.png)，但回头率也会保留。少数时候他会[直接探身](docs/fishing/snap.png)，只留 0.16～0.22 秒。柱子变红前松手更稳。他看清屏幕时还在摸鱼，或检查中点一下，都会[当场被抓](docs/fishing/caught.png)。
+领导背对时，[竖柱](docs/fishing/red.png)显示下一秒的回头概率。[侧身](docs/fishing/glance.png)后，他可能[抬眼看别处](docs/fishing/feint.png)，也可能[向电脑探身](docs/fishing/turn.png)。赌中假回头可以[保住连击](docs/fishing/kept.png)，但回头率也会保留。少数时候他会[直接探身](docs/fishing/snap.png)，只留 0.16～0.22 秒。柱子变红前松手更稳。他看清屏幕时仍未松手，或检查中点一下，都会[导致检查失败](docs/fishing/caught.png)。
 
 提前切回工作会触发[得意表情](docs/fishing/cover.png)和[偷笑](docs/fishing/proud.png)。领导真正看向屏幕时竖柱才清零，累计得分保留。等检查结束再按，有两秒安全期。Esc 或切出窗口暂停。
 
@@ -98,7 +98,7 @@ $godot = 'D:\software\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_co
 | scripts/game.gd | 输入、场景切换、弹窗流程、存读档、音频 |
 | scripts/economy.gd | 时钟、分日账单、预支与短借、储蓄与基金、月结及财务自由 |
 | scripts/life.gd、life_ui.gd | 每日邀约、交情、委托、跑单、夜市定价及财务界面 |
-| scripts/fishing.gd、fishing_ui.gd | 摸鱼的计时、概率、判定、角色和动态屏幕 |
+| scripts/fishing.gd、fishing_ui.gd | 功能开发的计时、概率、判定、角色和动态屏幕 |
 | scripts/yunfan.gd、shift_ui.gd | 云帆试点的生存经济、班次、配送、饮食及操作界面 |
 | scripts/career.gd | 行动与结算、存档迁移、失败与胜利条件 |
 | scripts/office.gd、office_ui.gd、data/team.gd | 公司团队、信任、跨日事件、普通项目及晨会急单 |
@@ -135,9 +135,9 @@ python tests/gdd_tables.py
 & .\tools\build_windows.ps1 -Godot $godot
 ```
 
-规则测试覆盖三家公司的研发双线及原有设计和金融岗位，每条路线跑 21 个种子，共 168 局。[生活与现金流测试](tests/life.gd) 使用四种策略各跑 24 个开局，另测夜市价格范围、逾期、大单违约、旧档过渡、六个月收支及合伙人后继续经营。另验算 768 个联调棋盘，覆盖通关、辞退与再就业、首次逾期到破产、救急还款、周末、跨周项目、重复发薪、存档回读及备份恢复。[街道测试](tests/streets.gd) 遍历九个地点间的路线并检查转场、车费、时钟、暂停和读档。[职场测试](tests/office.gd)覆盖九名同事、分支后果、保证金、项目互斥及四条交租路线。[试点测试](tests/yunfan.gd)单独检查 72 个首周开局、班次恢复及两套存档隔离。[摸鱼规则测试](tests/fishing.gd)检查四种操作策略各 1,000 局的通关率与时长、10,000 次回头分布、判定边界、离焦暂停和工资结算。[实时测试](tests/fishing_play.gd)需要桌面图形和音频输出，自动交替按鼠标和空格跑一局，检查不同状态的音效、动态伴奏及 Godot 总线峰值。输入测试在引擎视口派发鼠标和键盘事件。截图测试向 dev 目录写入各界面 PNG。测试使用独立临时存档或禁用存档，不接触玩家存档。
+规则测试覆盖三家公司的研发双线及原有设计和金融岗位，每条路线跑 21 个种子，共 168 局。[生活与现金流测试](tests/life.gd) 使用四种策略各跑 24 个开局，另测夜市价格范围、逾期、大单违约、旧档过渡、六个月收支及合伙人后继续经营。另验算 768 个联调棋盘，覆盖通关、辞退与再就业、首次逾期到破产、救急还款、周末、跨周项目、重复发薪、存档回读及备份恢复。[街道测试](tests/streets.gd) 遍历九个地点间的路线并检查转场、车费、时钟、暂停和读档。[职场测试](tests/office.gd)覆盖九名同事、分支后果、保证金、项目互斥及四条交租路线。[试点测试](tests/yunfan.gd)单独检查 72 个首周开局、班次恢复及两套存档隔离。[功能开发规则测试](tests/fishing.gd)检查四种操作策略各 1,000 局的通关率与时长、10,000 次回头分布、判定边界、离焦暂停和工资结算。[实时测试](tests/fishing_play.gd)需要桌面图形和音频输出，自动交替按鼠标和空格跑一局，检查不同状态的音效、动态伴奏及 Godot 总线峰值。输入测试在引擎视口派发鼠标和键盘事件。截图测试向 dev 目录写入各界面 PNG。测试使用独立临时存档或禁用存档，不接触玩家存档。
 
-仅最后一步导出需要 Windows 模板。将 Godot 4.7.2 官方模板包中的 `windows_release_x86_64.exe` 放入 `dev/`，或安装对应版本的标准导出模板后清空预设里的自定义模板路径。构建脚本导入资源、运行规则测试并生成 `release/v0.9.2/都市职场逆袭记.exe` 和含许可文本与说明的 Windows 压缩包。仓库不包含导出模板、可执行程序或压缩包。
+仅最后一步导出需要 Windows 模板。将 Godot 4.7.2 官方模板包中的 `windows_release_x86_64.exe` 放入 `dev/`，或安装对应版本的标准导出模板后清空预设里的自定义模板路径。构建脚本导入资源、运行规则测试并生成 `release/v0.9.3/都市职场逆袭记.exe` 和含许可文本与说明的 Windows 压缩包。仓库不包含导出模板、可执行程序或压缩包。
 
 ## 当前边界
 

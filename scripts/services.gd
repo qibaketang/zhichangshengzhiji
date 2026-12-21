@@ -156,23 +156,27 @@ func work_panel():
 		var why="周末休息，周一再来" if run.weekend() else ("今天已无法完成工作" if not run.fits(2,20) else "")
 		txt("打卡后，完成首个任务计入当天底薪。",768,top+123,26,INK,1)
 		txt("今日底薪 %d 元    达标奖金 %d 元"%[int(run.salary()/5.0),run.bonus_today()],768,top+195,27,GREEN,1)
-		txt("每天交付 3 份。打卡后可挑战带薪摸鱼，按 L 用餐。" if pilot() else "11:00 起打卡算迟到，扣 5 口碑。20:00 截止交付。",768,top+260,22,BLUE,1)
+		txt("打卡后可开发新功能或处理工单，每天需交付 3 份。" if pilot() else "11:00 起打卡算迟到，扣 5 口碑。20:00 截止交付。",768,top+260,22,BLUE,1)
 		if why: primary("close",why,top+349)
 		else:
 			primary("punch","上班打卡   "+run.time_label(),top+328,"case")
 			action_row("batch",top+411,"bolt","   /   含自动打卡，完成今日指标")
 		return
+	var units=1+run.aid()+int(s.office.assistant)
 	if pilot():
 		var block=run.fish_block()
-		row("do_fish","带薪摸鱼   /   按住摸鱼，松开工作",block if block else "2 小时    成功交付 1 份、心情 +15    被抓口碑 -8    每天一次",top+57,"bolt",GOLD,block!="")
-	action_row("regular",top+(142 if pilot() else 78),"case",("   /   认真开发，完成 2 单交付 %d 份" if pilot() else "   /   自动完成，交付 %d 份")%(1+run.aid()+int(s.office.assistant)))
+		var details="2 小时    成功交付 %d 份    心情 +15    失败扣 8 点口碑    每天一次"%units
+		row("do_fish",Yunfan.DEVELOPMENT_NAME+"   /   按需求编写代码，提交验收",block if block else details,top+57,"bolt",GOLD,block!="")
+	action_row("regular",top+(142 if pilot() else 78),"case",("   /   连接模块，完成 2 单交付 %d 份" if pilot() else "   /   自动完成，交付 %d 份")%units)
 	action_row("quiz",top+(227 if pilot() else 172),"note","   /   "+Career.Professions.JOBS[s.job][2]+"，答对交付 %d 份"%(2+run.aid()+int(s.office.assistant)+int(run.expert()>0)))
 	var why=run.reason("quiz")
 	if run.dev():
 		row("link_intro","链路联调   /   旋转线路，连通两端","研发限时挑战    %d 小时    成功额外绩效 +25    与技术评审二选一"%run.action("quiz")[1] if not why else why,top+(312 if pilot() else 266),"bolt",GOLD,why!="")
 	else:
 		row("fast",["核对工单","校对色号","核对凭证"][s.firm]+"   /   限时挑战","核对 6 组编号，消耗 2 小时，成功交付 2 份、额外绩效 +15" if not why else why,top+(312 if pilot() else 266),"star",GOLD,why!="")
-	var tip="摸鱼连击最高 3 倍，回头率越高加分越多。认真开发按 1～5。" if pilot() else "两种攻坚每天任选一次。"
+	var tip="两种攻坚每天任选一次。"
+	if pilot():
+		tip="今日已达标，奖金已计入应发工资。" if s.paid else "首份交付后计发底薪，今天交满 %d 份另奖 %d 元。"%[run.target(),run.bonus_today()]
 	if run.contest(): tip="和"+run.coworker(2)+"比赛！今天交满 %d 份，额外奖励 %d 元和 45 绩效。"%[run.target()+1,run.contest_income()]
 	elif run.team_size(): tip="下属 %d 人，今天剩余自动协助 %d 份。"%[run.team_size(),run.aid()]
 	elif run.expert(): tip="专家加成已生效，攻坚成功后多交 1 份。"

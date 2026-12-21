@@ -255,7 +255,7 @@ func fish_hud(a:Dictionary,playing:bool):
 	txt("研发部",267,37,24,BLUE,1)
 	box(340,5,1105,67,NAVY)
 	fish_icon(366,18,4)
-	txt("摸鱼进度",448,37,28,LIGHT)
+	txt("开发进度",448,37,28,LIGHT)
 	slab(581,18,638,38,LIGHT,6)
 	slab(585,22,630,30,DEEP,4)
 	if a.score>0.0:
@@ -270,7 +270,7 @@ func fish_hud(a:Dictionary,playing:bool):
 	var active=hit("fish_pause",1453,5,75,66)
 	box(1453,5,75,66,GOLD if active else PAPER)
 	for j in 2: fill(1475+20*j,23,10,29,DEEP)
-	var caption="领导在看同事，按住摸鱼"
+	var caption="领导在看同事，可以按住了"
 	var bg=DEEP
 	if a.phase=="watch":
 		bg=Color("136354")
@@ -285,16 +285,16 @@ func fish_hud(a:Dictionary,playing:bool):
 	elif playing:
 		var next=Fish.tier(a)+1
 		var step="已满级" if next==Fish.MULTIPLIERS.size() else "下档 ×%.1f"%Fish.MULTIPLIERS[next]
-		caption="连摸 %.1f 秒    "%a.chain+step
+		caption="连击 %.1f 秒    "%a.chain+step
 	elif a.phase=="suspect": caption="看看领导的眼神"
 	slab(661,681,422,68,LIGHT,10)
 	slab(665,685,414,60,bg,8)
 	txt(caption,872,714,33,GOLD if playing else LIGHT,1,390)
 	box(393,761,340,83,GOLD if playing else PAPER,playing)
 	fish_icon(421,781,4)
-	txt("正在摸鱼" if playing else "正在工作",590,801,35,INK,1)
+	txt("正在钓鱼" if playing else "编写代码",590,801,35,INK,1)
 	box(744,767,420,72,NAVY)
-	txt("按住左键或空格摸鱼 · 松开工作",954,802,24,LIGHT,1,392)
+	txt("按住左键或空格 · 松开切回代码",954,802,24,LIGHT,1,392)
 
 func draw_fish():
 	var a=fish_round
@@ -305,19 +305,19 @@ func draw_fish():
 	fish_hud(a,playing)
 	match panel:
 		"fish_ready":
-			dialog("带薪摸鱼    /    "+("自由试玩" if fish_trial else "云帆科技"),"case",482,856,false)
-			txt("趁领导看别处，摸满 100 点！",768,top+23,33,GREEN,1)
-			txt("按住鼠标左键或空格摸鱼，松开立刻切回工作。",768,top+82,25,INK,1)
-			txt("回头率越高，得分越快。回头率 40% 时，每秒多拿 40%。",768,top+127,24,INK,1)
-			txt("假回头不降回头率。小心极速回头，被看到摸鱼就会被抓！",768,top+172,24,RED,1)
-			var hint="真检查后有 2 秒安全期    ·    连摸最高 3 倍    ·    试玩不写入存档"
-			if not fish_trial: hint="占用 2 小时，成功交付 1 份。被抓口碑 -8、领导信任 -1。"
+			dialog(Yunfan.DEVELOPMENT_NAME+"    /    "+("自由试玩" if fish_trial else "云帆科技"),"case",482,856,false)
+			txt("完成新功能，提交验收",768,top+23,33,GREEN,1)
+			txt("按需求编写并测试代码，开发进度满 100 后自动提交。",768,top+82,25,INK,1)
+			txt("按住鼠标左键或空格推进任务，松开切回代码。",768,top+127,24,INK,1)
+			txt("领导会随时检查。请提前切回代码，等检查结束再继续。",768,top+172,24,RED,1)
+			var hint="自由试玩    ·    不占用工作时间    ·    不写入存档"
+			if not fish_trial: hint="耗时 2 小时    ·    成功交付 %d 份    ·    未通过检查扣 8 点口碑"%(1+run.aid()+int(s.office.assistant))
 			txt(hint,768,top+240,22,BLUE,1)
 			button("fish_leave","返回",450,top+292,210,65)
-			button("fish_go","开始挑战    Enter",674,top+292,412,65,GOLD,"bolt")
+			button("fish_go","开始开发    Enter",674,top+292,412,65,GOLD,"bolt")
 		"fish_pause":
 			dialog("已暂停","cup",355,738,false)
-			txt("进度 %.1f / 100    ·    最长连摸 %.1f 秒"%[floorf(a.score*10)/10.0,a.best],768,top+15,27,INK,1)
+			txt("开发进度 %.1f / 100    ·    最长连击 %.1f 秒"%[floorf(a.score*10)/10.0,a.best],768,top+15,27,INK,1)
 			txt("继续时先恢复工作，等领导移开视线再按。",768,top+65,24,BLUE,1)
 			button("fish_leave","结束试玩" if fish_trial else "保存回标题",460,top+101,255,58)
 			button("fish_go","继续    Esc",733,top+101,343,58,GOLD)
@@ -342,12 +342,12 @@ func fish_ending(a:Dictionary):
 	dialog_w=824
 	box(dialog_x,562,dialog_w,278,PAPER,false,8)
 	slab(dialog_x+5,567,dialog_w-10,63,tone,5)
-	var caught_text="极速回头，被抓到了！" if a.get("snap_caught",false) else "被领导抓到了！"
-	txt("摸鱼成功！" if won else caught_text,768,598,36,LIGHT,1)
+	var caught_text="领导突然回头，未通过检查" if a.get("snap_caught",false) else "未通过检查，开发任务失败"
+	txt("开发任务完成！" if won else caught_text,768,598,36,LIGHT,1)
 	var avoided=maxi(0,a.checks-int(a.phase=="watch"))
-	txt("用时 %s    进度 %d / 100    躲过 %d 次检查    假回头 %d 次"%[fish_clock(ceili(a.elapsed)),int(a.score),avoided,a.feints],768,657,24,INK,1,768)
+	txt("用时 %s    开发进度 %d / 100    通过 %d 次检查"%[fish_clock(ceili(a.elapsed)),int(a.score),avoided],768,657,24,INK,1,768)
 	if fish_trial:
-		txt("最长连摸 %.1f 秒    ·    自由试玩不影响职业进度"%a.best,768,702,24,BLUE,1)
+		txt("最长连击 %.1f 秒    ·    自由试玩不影响职业进度"%a.best,768,702,24,BLUE,1)
 		button("fish_leave","回标题",468,756,237,64)
 		button("fish_again","再来一局    Enter",721,756,347,64,GOLD)
 	else:

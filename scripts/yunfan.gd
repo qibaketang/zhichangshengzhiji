@@ -2,6 +2,8 @@ extends "res://scripts/career.gd"
 
 # Standalone Yunfan campaign. A regular career never imports this balance sheet.
 const Fish=preload("res://scripts/fishing.gd")
+const DEVELOPMENT_NAME="功能开发"
+const TICKET_NAME="处理工单"
 var resolving_fish=false
 const PILOT_PLANS=[
 	["普通",720,22000,1250,0,1000],
@@ -68,6 +70,7 @@ func load_state(source:Dictionary) -> bool:
 		if a.key in ["regular","quiz","team","batch","late","pitch"] and source.firm!=0: return false
 	if not super(source): return false
 	if fishing(): Fish.upgrade(s.pilot.shift)
+	elif s.pilot.shift.get("key")=="regular": s.pilot.shift.name=TICKET_NAME
 	return true
 
 func advance(real_seconds:float):
@@ -146,14 +149,16 @@ func action(id:String) -> Array:
 	var a=super(id)
 	if a.is_empty(): return a
 	match id:
-		"regular": a[3]+=3
+		"regular":
+			a[0]=TICKET_NAME
+			a[3]+=3
 		"side": a[2]=-85-s.abilities[2]*5
 		"freelance": a[2]=-112-s.abilities[2]*5-expert()*60-skill_rank("coding")*12
 		"meal": a[2]=18
 		"cake": a[2]=34
 		"batch": a[1]=4 if s.level<4 else 3
 	if id in ["regular","quiz"] and s.level<2: a[1]=3
-	if id=="regular" and resolving_fish: a=["带薪摸鱼",2,0,-5,15,1,0,8]
+	if id=="regular" and resolving_fish: a=[DEVELOPMENT_NAME,2,0,-5,15,1,0,8]
 	if id in WORK and hunger()<20: a[3]-=9
 	return a
 
@@ -361,7 +366,7 @@ func fishing() -> bool:
 func fish_block() -> String:
 	if s.pilot.shift or s.pending>=0 or s.unread or s.result: return "先完成当前事务"
 	if s.firm!=0 or s.zone!="office": return "请先到云帆工位"
-	if "fish" in s.activities: return "今天已经试过了，明天再来"
+	if "fish" in s.activities: return "今日开发任务已结束，明天可接新需求"
 	resolving_fish=true
 	var why=reason("regular")
 	resolving_fish=false
@@ -392,7 +397,7 @@ func finish_fish() -> Dictionary:
 		s.mood=maxi(0,s.mood-10)
 		s.rep=maxi(0,s.rep-8)
 		change_trust(0,-1)
-		note="被领导发现摸鱼，本次未交付。"
+		note=DEVELOPMENT_NAME+"未通过检查，本次未交付。"
 		log_item(note)
 	var summary={"units":s.done-before[0],"due":accrued()-before[1],"mood":s.mood-before[2],
 		"energy":s.energy-before[3],"rep":s.rep-before[4],"xp":s.xp-before[5],"net":s.money-before[6],"trust":trust(0)-before[7]}

@@ -89,9 +89,11 @@ func start():
 	game.activate("pilot_quick")
 	game.at_stop(2)
 	game.enter_place(0)
+	await shot("before_work")
 	game.activate("punch")
 	await shot("office")
 	game.activate("do_fish")
+	await shot("brief")
 	game.activate("fish_go")
 	a=game.fish_round
 	a.elapsed=62.3
@@ -103,4 +105,7 @@ func start():
 	game.hold_fish(1,true)
 	game.update_fish(.08)
 	await shot("win")
+	game.activate("fish_leave")
+	game.show_panel("work")
+	await shot("after_work")
 	quit()

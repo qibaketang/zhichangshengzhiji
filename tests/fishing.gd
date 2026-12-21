@@ -227,8 +227,13 @@ func career():
 	check(a==b and a.result=="win","random state persists")
 	var receipt=r.finish_fish()
 	check(receipt.units==1 and receipt.due==730 and s.hour==11 and s.attended and s.done==1,"salary and delivery")
+	check(s.journal[0].ends_with("功能开发"),"journal records the development task")
 	check(not r.begin_fish() and not r.finish_fish() and r.gross()==730,"once per day and no double pay")
 	check(r.begin_shift("regular"),"can keep working")
+	check(s.pilot.shift.name=="处理工单","distinct ticket shift")
+	var old_tickets=s.duplicate(true)
+	old_tickets.pilot.shift.name="开发功能"
+	check(upgraded.load_state(old_tickets) and upgraded.s.pilot.shift.name=="处理工单","resume previous ticket shift under new title")
 	r=worker()
 	s=r.s
 	s.office.bonds[0][0]=2
@@ -236,6 +241,7 @@ func career():
 	r.begin_fish()
 	Fish.tick(s.pilot.shift,60,true)
 	receipt=r.finish_fish()
+	check(s.journal[0].ends_with("功能开发未通过检查，本次未交付。"),"failed development recorded without delivery")
 	check(s.hour==11 and not s.attended and s.rep==rep-8 and r.trust(0)==1 and r.gross()==0 and not receipt.dismissed,"caught consequences")
 	r=worker()
 	r.s.rep=8
