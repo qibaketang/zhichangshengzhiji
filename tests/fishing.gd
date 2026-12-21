@@ -18,8 +18,9 @@ func timing():
 	# Compare the same 0.29 s reaction with and without reading the gauge.
 	# Also retain the variable-reaction profile as a separate difficulty check.
 	var reactive_wins=0
-	for profile in ["reactive","cautious","variable"]:
-		var variable=profile=="variable"
+	for profile in ["reactive","cautious","variable","variable_reactive"]:
+		var variable=profile.begins_with("variable")
+		var anticipate=profile in ["cautious","variable"]
 		var times=[]
 		for seed_value in 1000:
 			var a=Fish.start(seed_value)
@@ -29,7 +30,7 @@ func timing():
 			while not a.result and a.elapsed<240:
 				if Fish.open_phase(a.phase):
 					if a.step==0: Fish.tick(a,.50,false)
-					down=profile=="reactive" or Fish.chance(a)<40
+					down=not anticipate or Fish.chance(a)<40
 					Fish.tick(a,a.left,down)
 				elif a.phase=="turn":
 					if down:
@@ -43,13 +44,15 @@ func timing():
 		check(n>0,"some wins")
 		if n==0: continue
 		print("1000 RUNS ",profile," wins ",n," p05 ",times[int(.05*n)]," median ",times[int(.5*n)]," p95 ",times[int(.95*n)]," longest ",times[-1])
-		check(times[int(.5*n)]>=80 and times[int(.5*n)]<=120,"normal pace")
+		var median=times[int(.5*n)]
+		check(median>=55 and median<=75 if anticipate else median>=40 and median<=60,"shorter rounds")
 		match profile:
 			"reactive":
 				reactive_wins=n
-				check(n>=725 and n<=775,"about 75% when waiting for the turn")
+				check(n>=840 and n<=940,"fewer checks before finishing")
 			"cautious": check(n>reactive_wins,"early releases reward anticipation")
-			"variable": check(n>=450 and n<=650,"variable reaction profile")
+			"variable": check(n>=660 and n<=780,"variable reaction with anticipation")
+			"variable_reactive": check(n>=550 and n<=680,"variable reaction without anticipation")
 	var expected=[0,0,2,4,7,10,15,22,30,40,55,70,85,100]
 	check(Fish.ODDS==expected,"lower per-second chances")
 	var counts={"feint":0,"normal":0,"quick":0,"snap":0}
@@ -129,6 +132,45 @@ func timing():
 	var points=a.score
 	Fish.tick(a,0,false)
 	check(a.score==points and Fish.combo(a)==1,"release preserves points and resets streak")
+
+func scoring():
+	check(is_equal_approx(Fish.RATE*65.0,.84*100.0),"65 old points of effort fill the same 100-point gauge")
+	for step in Fish.ODDS.size():
+		var a=Fish.start(13)
+		a.step=step
+		a.chain=8.0
+		var rate=.84*100.0/65.0*3.0*(1.0+Fish.ODDS[step]/100.0)
+		check(is_equal_approx(Fish.points_per_second(a),rate),"gauge bonus stacks with combo")
+		Fish.tick(a,.25,true)
+		check(is_equal_approx(a.score,rate*.25),"visible rate matches actual score")
+		Fish.tick(a,.25,false)
+		check(is_equal_approx(a.score,rate*.25),"no bonus while working")
+
+	# Cross a combo boundary and a gauge change in one frame.
+	var a=Fish.start(13)
+	a.chain=1.95
+	a.step=1
+	a.left=.1
+	Fish.tick(a,.2,true)
+	var expected=Fish.RATE*(.05+.05*1.4+.1*1.4*1.02)
+	check(is_equal_approx(a.score,expected),"apply each bonus only for its own interval")
+	a.merge({"phase":"turn","step":11,"kind":"feint","turn_time":.6,"left":.05,"chain":8.0},true)
+	var before=a.score
+	Fish.tick(a,.2,true)
+	check(is_equal_approx(a.score-before,.2*Fish.RATE*3.0*1.7),"bonus continuous across a feint")
+	a.merge({"phase":"turn","kind":"normal","turn_time":.7,"left":.1},true)
+	Fish.tick(a,.1,false)
+	Fish.tick(a,a.left,false)
+	check(is_equal_approx(Fish.points_per_second(a),Fish.RATE),"inspection resets bonus")
+	a.score=65.0
+	Fish.tick(a,.1,true)
+	check(not a.result and a.score>65.0,"65 displayed points do not end the game")
+	a.score=99.8
+	a.step=13
+	a.chain=8.0
+	var elapsed=a.elapsed
+	Fish.tick(a,.5,true)
+	check(a.result=="win" and a.score==100.0 and is_equal_approx(a.elapsed-elapsed,.2/(6.0*Fish.RATE)),"finish at 100 without overshooting")
 
 func worker():
 	var r=Yunfan.new(43)
@@ -280,6 +322,7 @@ func integration():
 
 func start():
 	timing()
+	scoring()
 	career()
 	integration()
 	await process_frame

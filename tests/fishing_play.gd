@@ -75,7 +75,7 @@ func start():
 			audio_frames+=n
 			for sample in capture.get_buffer(n): max_sample=maxf(max_sample,absf(sample.x))
 	var actual=(Time.get_ticks_msec()-began)/1000.0
-	var ok=game.panel=="fish_end" and a.result=="win" and actual<=135 and kept>0 and "normal" in turns and "quick" in turns and "snap" in turns and layers and good_cues and max_sample>.01 and max_sample<1.0
+	var ok=game.panel=="fish_end" and a.result=="win" and actual<=90 and kept>0 and "normal" in turns and "quick" in turns and "snap" in turns and layers and good_cues and max_sample>.01 and max_sample<1.0
 	print("CUES matched ",good_cues," turns ",turns," kept ",kept," dynamic music ",layers)
 	print("PLAY ",a.result," elapsed ",a.elapsed," wall ",actual," checks ",a.checks," frames ",frames," audio frames ",audio_frames," peak ",max_sample," ok ",ok)
 	# Let the win sting finish, then stop playback before releasing the mixer.

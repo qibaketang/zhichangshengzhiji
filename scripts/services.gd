@@ -172,7 +172,7 @@ func work_panel():
 		row("link_intro","链路联调   /   旋转线路，连通两端","研发限时挑战    %d 小时    成功额外绩效 +25    与技术评审二选一"%run.action("quiz")[1] if not why else why,top+(312 if pilot() else 266),"bolt",GOLD,why!="")
 	else:
 		row("fast",["核对工单","校对色号","核对凭证"][s.firm]+"   /   限时挑战","核对 6 组编号，消耗 2 小时，成功交付 2 份、额外绩效 +15" if not why else why,top+(312 if pilot() else 266),"star",GOLD,why!="")
-	var tip="连摸越久得分越高，最高 3 倍。认真开发按 1～5。" if pilot() else "两种攻坚每天任选一次。"
+	var tip="摸鱼连击最高 3 倍，回头率越高加分越多。认真开发按 1～5。" if pilot() else "两种攻坚每天任选一次。"
 	if run.contest(): tip="和"+run.coworker(2)+"比赛！今天交满 %d 份，额外奖励 %d 元和 45 绩效。"%[run.target()+1,run.contest_income()]
 	elif run.team_size(): tip="下属 %d 人，今天剩余自动协助 %d 份。"%[run.team_size(),run.aid()]
 	elif run.expert(): tip="专家加成已生效，攻坚成功后多交 1 份。"

@@ -51,7 +51,7 @@ func fish_streak(a:Dictionary,playing:bool):
 		var mult=Fish.combo(a)
 		box(x,y,450,92,DEEP,fish_flash>0)
 		txt("本次 +%.1f"%fish_gain,x+23,y+38,33,GOLD)
-		txt("每秒 +%.2f"%(Fish.RATE*mult),x+427,y+38,25,MINT,2)
+		txt("每秒 +%.2f"%Fish.points_per_second(a),x+427,y+38,25,MINT,2)
 		var full=tier==Fish.MULTIPLIERS.size()-1
 		var amount=1.0 if full else fmod(a.chain,2.0)/2.0
 		fill(x+24,y+67,402,9,BLUE)
@@ -224,7 +224,7 @@ func fish_gauge(a:Dictionary):
 	var color=MINT.lerp(GOLD,minf(1,odds/32.0)).lerp(CORAL,clampf((odds-32)/38.0,0,1))
 	var x=959
 	var y=129
-	box(x,y,116,356,DEEP)
+	box(x,y,116,426,DEEP)
 	txt("回头率" if away else ("回头中" if a.phase=="turn" else "检查中"),x+58,y+32,24,LIGHT,1)
 	txt("%d%%"%odds,x+58,y+70,33,color if a.phase!="watch" else LIGHT,1)
 	slab(x+31,y+96,54,202,Color("050f29"),5)
@@ -238,6 +238,11 @@ func fish_gauge(a:Dictionary):
 		if i in range(1,8): fill(x+36,k,44,2,Color("0a11293d"))
 	var label={"away":"看同事","suspect":"起疑","turn":"探身" if a.kind=="snap" else "侧身","watch":"看屏幕"}[a.phase]
 	txt(label,x+58,y+322,22,LIGHT,1)
+	# Preview the reward even when the player has released the button.
+	var earning=odds>0 and fish_keys!=0
+	slab(x+10,y+346,96,67,GOLD if earning else NAVY,4)
+	txt("得分加成",x+58,y+363,20,INK if earning else LIGHT,1)
+	txt("+%d%%"%odds,x+58,y+393,30,INK if earning else MINT,1,90)
 
 func fish_clock(seconds:int) -> String: return "%02d:%02d"%[floori(seconds/60.0),seconds%60]
 
@@ -303,8 +308,8 @@ func draw_fish():
 			dialog("带薪摸鱼    /    "+("自由试玩" if fish_trial else "云帆科技"),"case",482,856,false)
 			txt("趁领导看别处，摸满 100 点！",768,top+23,33,GREEN,1)
 			txt("按住鼠标左键或空格摸鱼，松开立刻切回工作。",768,top+82,25,INK,1)
-			txt("柱子越红，越容易回头。假回头能保住连击，回头率不降。",768,top+127,24,INK,1)
-			txt("越到后面越要提防极速回头。被看到在摸鱼就会被抓！",768,top+172,24,RED,1)
+			txt("回头率越高，得分越快。回头率 40% 时，每秒多拿 40%。",768,top+127,24,INK,1)
+			txt("假回头不降回头率。小心极速回头，被看到摸鱼就会被抓！",768,top+172,24,RED,1)
 			var hint="真检查后有 2 秒安全期    ·    连摸最高 3 倍    ·    试玩不写入存档"
 			if not fish_trial: hint="占用 2 小时，成功交付 1 份。被抓口碑 -8、领导信任 -1。"
 			txt(hint,768,top+240,22,BLUE,1)
@@ -312,7 +317,7 @@ func draw_fish():
 			button("fish_go","开始挑战    Enter",674,top+292,412,65,GOLD,"bolt")
 		"fish_pause":
 			dialog("已暂停","cup",355,738,false)
-			txt("进度 %.1f / 100    ·    最长连摸 %.1f 秒"%[a.score,a.best],768,top+15,27,INK,1)
+			txt("进度 %.1f / 100    ·    最长连摸 %.1f 秒"%[floorf(a.score*10)/10.0,a.best],768,top+15,27,INK,1)
 			txt("继续时先恢复工作，等领导移开视线再按。",768,top+65,24,BLUE,1)
 			button("fish_leave","结束试玩" if fish_trial else "保存回标题",460,top+101,255,58)
 			button("fish_go","继续    Esc",733,top+101,343,58,GOLD)

@@ -1,6 +1,7 @@
 extends RefCounted
+# Keep the 100-point progress scale, but require only 65 old points of effort.
+const RATE=.84*100.0/65.0
 # The gauge gives the actual probability for the next one-second roll.
-const RATE=.84
 const ODDS=[0,0,2,4,7,10,15,22,30,40,55,70,85,100]
 const MULTIPLIERS=[1.0,1.4,1.8,2.4,3.0]
 const TURNS={"feint":[.5,1.0],"normal":[.6,.9],"quick":[.35,.5],"snap":[.16,.22]}
@@ -73,6 +74,10 @@ static func tier(a:Dictionary) -> int:
 static func combo(a:Dictionary) -> float:
 	return MULTIPLIERS[tier(a)]
 
+# The current gauge also gives the bonus percentage, including during a turn.
+static func points_per_second(a:Dictionary) -> float:
+	return RATE*combo(a)*(1.0+chance(a)/100.0)
+
 static func transition(a:Dictionary):
 	var rng=RandomNumberGenerator.new()
 	rng.state=a.rng
@@ -116,7 +121,7 @@ static func tick(a:Dictionary,dt:float,held:bool):
 	while dt>EPS and not a.result:
 		var span=minf(dt,a.left)
 		if held:
-			var rate=RATE*combo(a)
+			var rate=points_per_second(a)
 			if tier(a)<MULTIPLIERS.size()-1:
 				span=minf(span,(tier(a)+1)*2.0-a.chain)
 			span=minf(span,(100.0-a.score)/rate)
