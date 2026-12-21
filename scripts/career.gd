@@ -1,6 +1,7 @@
 extends "res://scripts/office.gd"
 
 const Character=preload("res://scripts/data/character.gd")
+const ActorSpace=preload("res://scripts/actor_space.gd")
 const STATS = ["money","energy","mood","skill","rep","xp"]
 const LABELS = ["现金","体力","心情","专业","口碑","绩效"]
 
@@ -78,6 +79,9 @@ func load_state(source:Dictionary) -> bool:
 	if state.contract and not state.contract.has_all(["due","balance","advance","title"]): return false
 	if state.debt<state.late_principal or state.late_principal<0 or state.base_pay+state.perf_pay<state.period.advance: return false
 	s=state
+	# Older saves can put the player inside a colleague's new footprint.
+	# Resolve it before the first frame, even if a dialog is being restored.
+	if staff_present(): s.pos=ActorSpace.constrain(s.pos,true)
 	if s.result=="fired":
 		s.result=""
 		dismiss()
@@ -88,6 +92,7 @@ func valid_track(level:int,track:String) -> bool:
 	return level in range(8) and (track=="" if level<4 else Professions.PATHS.has(track))
 
 func due() -> bool: return s.firm>=0 and not weekend() and not s.paid and not s.handover
+func staff_present() -> bool: return s.zone=="office" and not weekend() and s.hour<20
 
 func punch():
 	if not due() or s.clocked or not fits(2,20): return

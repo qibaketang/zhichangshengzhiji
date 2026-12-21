@@ -134,6 +134,23 @@ func start():
 	verify(game.s==baseline and not game.pilot(),"pilot isolated")
 	await press("office_demo")
 	check_panel("brief")
+	await press("close")
+	check_panel("")
+	# Hovering, approaching the old snap boundaries and crossing them must
+	# never move an interaction target from under the cursor.
+	var targets=[]
+	for x in [881,882,977,978,971,1061]:
+		game.s.pos=game.allowed(Vector2(x,570))
+		game.clock+=1.35
+		await process_frame
+		await RenderingServer.frame_post_draw
+		var current=[]
+		for item in game.hits:
+			if item[0].begins_with("talk_"): current.append(item)
+		if not targets: targets=current
+		verify(current.size()==3 and current==targets,"fixed conversation targets")
+	await click_at(971,408)
+	check_panel("brief")
 	await press("staff")
 	check_panel("staff")
 	await press("talk_2")

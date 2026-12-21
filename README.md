@@ -1,6 +1,10 @@
 # 都市职场逆袭记
 
-Godot 4.7.2 纯 GDScript 单机经营游戏，当前版本 0.9.3。用 Godot 打开 [project.godot](project.godot) 后按 F5。从负债失业开始，在晴湾市面试、打卡、领到第一份月薪，逐步还清欠款，挑战行业传奇或合伙人。操作和经济规则见 [试玩说明](docs/试玩说明.txt)。
+Godot 4.7.2 纯 GDScript 单机经营游戏，当前版本 0.9.4。用 Godot 打开 [project.godot](project.godot) 后按 F5。从负债失业开始，在晴湾市面试、打卡、领到第一份月薪，逐步还清欠款，挑战行业传奇或合伙人。操作和经济规则见 [试玩说明](docs/试玩说明.txt)。
+
+## v0.9.4 角色移动与互动
+
+[办公室同事](docs/office/department.png)有固定站位，走到跟前会停下，左右移动可以从身前绕过。鼠标自动前往与键盘移动使用同一条通行边界。点击同事或姓名即可互动。街上行人和办公室内走动的组员沿各自的路线移动。
 
 ## v0.9.3 云帆科技 · 功能开发
 
@@ -106,7 +110,7 @@ $godot = 'D:\software\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_co
 | scripts/data/ | 角色初值、岗位、公司和任务配置 |
 | scripts/content.gd | 配置引用、星期与 10 组生活和工作事件 |
 | scripts/link_board.gd | 联调关卡生成、线路判定与修复 |
-| scripts/world.gd | 室内移动、街景渲染与角色动画 |
+| scripts/actor_space.gd、world.gd | 角色站位与通行边界、室内移动、街景渲染与角色动画 |
 | scripts/ui.gd、panels.gd、services.gd、front.gd、tech_ui.gd | 即时绘制的 HUD、弹窗与按钮 |
 | scripts/data/city.gd、scripts/street.gd | 地点顺序、街口衔接、跟随镜头、路线与交通计费、昼夜切换 |
 | scripts/pixels.gd | 逐像素绘制角色及图标，按职级改变服装 |
@@ -123,6 +127,7 @@ $godot = 'D:\software\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_co
 & $godot --headless --path . --script res://tests/routes.gd
 & $godot --headless --path . --script res://tests/life.gd
 & $godot --headless --path . --script res://tests/streets.gd
+& $godot --headless --path . --script res://tests/actor_space.gd
 & $godot --headless --path . --script res://tests/office.gd
 & $godot --headless --path . --script res://tests/yunfan.gd
 & $godot --headless --path . --script res://tests/fishing.gd
@@ -135,9 +140,9 @@ python tests/gdd_tables.py
 & .\tools\build_windows.ps1 -Godot $godot
 ```
 
-规则测试覆盖三家公司的研发双线及原有设计和金融岗位，每条路线跑 21 个种子，共 168 局。[生活与现金流测试](tests/life.gd) 使用四种策略各跑 24 个开局，另测夜市价格范围、逾期、大单违约、旧档过渡、六个月收支及合伙人后继续经营。另验算 768 个联调棋盘，覆盖通关、辞退与再就业、首次逾期到破产、救急还款、周末、跨周项目、重复发薪、存档回读及备份恢复。[街道测试](tests/streets.gd) 遍历九个地点间的路线并检查转场、车费、时钟、暂停和读档。[职场测试](tests/office.gd)覆盖九名同事、分支后果、保证金、项目互斥及四条交租路线。[试点测试](tests/yunfan.gd)单独检查 72 个首周开局、班次恢复及两套存档隔离。[功能开发规则测试](tests/fishing.gd)检查四种操作策略各 1,000 局的通关率与时长、10,000 次回头分布、判定边界、离焦暂停和工资结算。[实时测试](tests/fishing_play.gd)需要桌面图形和音频输出，自动交替按鼠标和空格跑一局，检查不同状态的音效、动态伴奏及 Godot 总线峰值。输入测试在引擎视口派发鼠标和键盘事件。截图测试向 dev 目录写入各界面 PNG。测试使用独立临时存档或禁用存档，不接触玩家存档。
+规则测试覆盖三家公司的研发双线及原有设计和金融岗位，每条路线跑 21 个种子，共 168 局。[生活与现金流测试](tests/life.gd) 使用四种策略各跑 24 个开局，另测夜市价格范围、逾期、大单违约、旧档过渡、六个月收支及合伙人后继续经营。另验算 768 个联调棋盘，覆盖通关、辞退与再就业、首次逾期到破产、救急还款、周末、跨周项目、重复发薪、存档回读及备份恢复。[街道测试](tests/streets.gd) 遍历九个地点间的路线并检查转场、车费、时钟、暂停和读档。[角色移动测试](tests/actor_space.gd)覆盖持续接触、斜向绕行、跑步、点击目标、跨帧率移动、空办公室及旧档位置校正。[职场测试](tests/office.gd)覆盖九名同事、分支后果、保证金、项目互斥及四条交租路线。[试点测试](tests/yunfan.gd)单独检查 72 个首周开局、班次恢复及两套存档隔离。[功能开发规则测试](tests/fishing.gd)检查四种操作策略各 1,000 局的通关率与时长、10,000 次回头分布、判定边界、离焦暂停和工资结算。[实时测试](tests/fishing_play.gd)需要桌面图形和音频输出，自动交替按鼠标和空格跑一局，检查不同状态的音效、动态伴奏及 Godot 总线峰值。输入测试在引擎视口派发鼠标和键盘事件。截图测试向 dev 目录写入各界面 PNG。测试使用独立临时存档或禁用存档，不接触玩家存档。
 
-仅最后一步导出需要 Windows 模板。将 Godot 4.7.2 官方模板包中的 `windows_release_x86_64.exe` 放入 `dev/`，或安装对应版本的标准导出模板后清空预设里的自定义模板路径。构建脚本导入资源、运行规则测试并生成 `release/v0.9.3/都市职场逆袭记.exe` 和含许可文本与说明的 Windows 压缩包。仓库不包含导出模板、可执行程序或压缩包。
+仅最后一步导出需要 Windows 模板。将 Godot 4.7.2 官方模板包中的 `windows_release_x86_64.exe` 放入 `dev/`，或安装对应版本的标准导出模板后清空预设里的自定义模板路径。构建脚本导入资源、运行规则测试并生成 `release/v0.9.4/都市职场逆袭记.exe` 和含许可文本与说明的 Windows 压缩包。仓库不包含导出模板、可执行程序或压缩包。
 
 ## 当前边界
 

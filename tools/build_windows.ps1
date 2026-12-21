@@ -12,7 +12,7 @@ $archive = Join-Path $release "$name-v$version-Windows.zip"
 New-Item -ItemType Directory -Path $folder -Force | Out-Null
 & $Godot --headless --path $root --import
 if ($LASTEXITCODE) { throw 'Resource import failed' }
-foreach ($test in 'check','gdd_examples','routes','life','streets','office','yunfan','fishing') {
+foreach ($test in 'check','gdd_examples','routes','life','streets','actor_space','office','yunfan','fishing') {
     & $Godot --headless --path $root --script "res://tests/$test.gd"
     if ($LASTEXITCODE) { throw "Test failed: $test" }
 }
