@@ -7,6 +7,11 @@ var fx=AudioStreamPlayer.new()
 var tunes={}
 var sneak=AudioStreamPlayer.new()
 var cue=AudioStreamPlayer.new()
+var groove=AudioStreamPlayer.new()
+var reward_fx=AudioStreamPlayer.new()
+var desk_fx=AudioStreamPlayer.new()
+var next_typing=0.0
+var typing_key=0
 var stored_run
 var from_backup=false
 var dirty=false
@@ -22,10 +27,17 @@ func _ready():
 	add_child(fx)
 	add_child(sneak)
 	add_child(cue)
+	add_child(groove)
+	add_child(reward_fx)
+	add_child(desk_fx)
 	sneak.stream=preload("res://assets/fish/sneak.wav")
 	sneak.stream.loop_mode=AudioStreamWAV.LOOP_FORWARD
 	sneak.stream.loop_end=roundi(sneak.stream.get_length()*sneak.stream.mix_rate)
-	for key in ["splash","switch","combo","alert","safe","caught","win"]:
+	groove.stream=preload("res://assets/fish/groove.wav")
+	groove.stream.loop_mode=AudioStreamWAV.LOOP_FORWARD
+	groove.stream.loop_end=roundi(groove.stream.get_length()*groove.stream.mix_rate)
+	for key in ["splash","switch","combo","alert","safe","caught","win","point","proud","cover",
+		"ready","risk","combo2","combo3","combo4","keys0","keys1","keys2"]:
 		tunes[key]=load("res://assets/fish/"+key+".wav")
 	for key in ["coast","select","bonus","rest","bad"]:
 		var path="res://assets/"+key+".wav"
@@ -44,6 +56,9 @@ func _ready():
 	get_tree().auto_accept_quit=false
 
 func _exit_tree():
+	groove.stop()
+	reward_fx.stop()
+	desk_fx.stop()
 	sneak.stop()
 	cue.stop()
 	bgm.stop()
@@ -126,7 +141,8 @@ func required_panel():
 	if pilot() and run.fishing():
 		fish_trial=false
 		fish_round=s.pilot.shift
-		fish_round.chain=0.0
+		Fish.tick(fish_round,0.0,false)
+		clear_streak()
 		fish_keys=0
 		show_panel("fish_pause")
 		fish_music()
@@ -860,24 +876,59 @@ func update_shift(delta:float):
 func fish_music():
 	var active=panel.begins_with("fish")
 	bgm.stream_paused=active
-	if not active: cue.stop()
+	if not active or panel in ["fish_pause","fish_end"]:
+		cue.stop()
+		desk_fx.stop()
+		reward_fx.stop()
 	if not active or not music:
 		sneak.stop()
+		groove.stop()
 		return
 	if not testing and DisplayServer.get_name()!="headless":
-		if not sneak.playing: sneak.play()
+		if not sneak.playing:
+			sneak.play()
+			groove.play()
 		sneak.stream_paused=panel=="fish_pause"
-		sneak.volume_db=-12 if panel=="fish" else -19
+		groove.stream_paused=sneak.stream_paused
+		sneak.volume_db=-13 if panel=="fish" else -19
+		groove.volume_db=-60
+
+func fish_sound(player:AudioStreamPlayer,key:String,db:float,pitch:float=1.0):
+	if not sound or testing: return
+	player.stream=tunes[key]
+	player.pitch_scale=pitch
+	player.volume_db=db
+	player.play()
 
 func fish_cue(key:String):
-	if not sound or testing: return
-	cue.stream=tunes[key]
-	cue.volume_db=-4 if key=="alert" else -8
-	cue.play()
+	fish_sound(cue,key,-4 if key=="alert" else -8)
+
+func clear_streak():
+	fish_start_score=fish_round.score
+	fish_gain=0.0
+	fish_flash=0.0
+	fish_gain_time=0.0
+	next_typing=.55
+
+func mix_fish(dt:float):
+	var away=fish_round.phase=="away"
+	var danger=not away and fish_keys!=0
+	var tier=Fish.tier(fish_round)
+	if music and not testing:
+		var target=-16.0+tier*1.7 if away and fish_keys else -60.0
+		groove.volume_db=move_toward(groove.volume_db,target,dt*90)
+		sneak.volume_db=move_toward(sneak.volume_db,-23.0 if danger else (-13.0 if away else -16.0),dt*56)
+	if not fish_keys:
+		next_typing-=dt
+		if next_typing<=0:
+			fish_sound(desk_fx,"keys"+str(typing_key%3),-11 if away else -8)
+			next_typing=[1.15,.76,1.48,.93][typing_key%4]
+			typing_key+=1
 
 func fish_intro(trial:bool):
 	if not trial and (not pilot() or run.fish_block()): return
 	fish_round=Fish.start(randi())
+	clear_streak()
 	fish_summary={}
 	fish_trial=trial
 	fish_keys=0
@@ -888,6 +939,7 @@ func pause_fish():
 	if panel!="fish": return
 	fish_keys=0
 	Fish.tick(fish_round,0.0,false)
+	clear_streak()
 	show_panel("fish_pause")
 	cue.stop()
 	fx.stop()
@@ -912,9 +964,12 @@ func fish_action(id:String) -> bool:
 			elif panel=="fish_end" and id=="fish_again" and fish_trial:
 				fish_round=Fish.start(randi())
 			elif panel not in ["fish_ready","fish_pause"]: return true
+			var resumed=panel=="fish_pause"
 			fish_keys=0
+			clear_streak()
 			shift_save=0
 			show_panel("fish")
+			if not resumed: fish_cue("ready")
 			fish_music()
 		"fish_leave":
 			if fish_trial: show_panel("title")
@@ -934,7 +989,17 @@ func hold_fish(mask:int,down:bool):
 	if down: fish_keys|=mask
 	else: fish_keys&=~mask
 	if bool(previous)==bool(fish_keys): return
-	if fish_round.phase!="watch": play("splash" if fish_keys else "switch")
+	if fish_keys:
+		clear_streak()
+		desk_fx.stop()
+		if fish_round.phase=="away": play("splash")
+		else: fish_cue("alert")
+	else:
+		fish_gain_time=1.15 if fish_gain>=.05 else 0.0
+		fish_flash=0.0
+		next_typing=.23
+		play("switch")
+		if fish_round.phase!="away": fish_cue("cover")
 	update_fish(0.0)
 
 func fish_input(event) -> bool:
@@ -962,8 +1027,14 @@ func fish_input(event) -> bool:
 
 func update_fish(dt:float):
 	var old_phase=fish_round.phase
-	var old_combo=Fish.combo(fish_round)
-	Fish.tick(fish_round,minf(dt,.1),fish_keys!=0)
+	var before=Fish.tier(fish_round)
+	var old_second=floori(fish_round.chain+Fish.EPS)
+	var old_risk=Fish.chance(fish_round)
+	dt=minf(dt,.1)
+	fish_flash=maxf(0.0,fish_flash-dt)
+	fish_gain_time=maxf(0.0,fish_gain_time-dt)
+	Fish.tick(fish_round,dt,fish_keys!=0)
+	if fish_keys: fish_gain=fish_round.score-fish_start_score
 	shift_save+=dt
 	if fish_round.result:
 		fish_keys=0
@@ -974,10 +1045,23 @@ func update_fish(dt:float):
 		fish_music()
 		fish_cue("win" if fish_round.result=="win" else "caught")
 		return
+	mix_fish(dt)
 	if fish_round.phase!=old_phase:
-		if fish_round.phase=="turn": fish_cue("alert")
-		elif fish_round.phase=="away": fish_cue("safe")
-	elif Fish.combo(fish_round)>old_combo: play("combo")
+		if fish_round.phase=="turn":
+			reward_fx.stop()
+			desk_fx.stop()
+			fish_cue("alert" if fish_keys else "proud")
+		elif fish_round.phase=="away":
+			fish_cue("safe")
+			clear_streak()
+	elif fish_keys and fish_round.phase=="away":
+		var tier=Fish.tier(fish_round)
+		if tier>before:
+			fish_flash=.95
+			fish_sound(reward_fx,"combo" if tier==1 else "combo"+str(tier),-7)
+		elif floori(fish_round.chain+Fish.EPS)>old_second:
+			fish_sound(reward_fx,"point",-13,1.0+tier*.12)
+		if old_risk<45 and Fish.chance(fish_round)>=45: fish_sound(desk_fx,"risk",-9)
 	if not fish_trial and shift_save>=4.0:
 		shift_save=0.0
 		persist()
@@ -1063,6 +1147,8 @@ func activate(id:String):
 			else:
 				fx.stop()
 				cue.stop()
+				reward_fx.stop()
+				desk_fx.stop()
 			persist()
 		"full":
 			get_window().mode=Window.MODE_WINDOWED if get_window().mode==Window.MODE_FULLSCREEN else Window.MODE_FULLSCREEN

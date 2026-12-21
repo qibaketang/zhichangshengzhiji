@@ -2,6 +2,7 @@ extends "res://scripts/front.gd"
 
 const Fish=preload("res://scripts/fishing.gd")
 const DESK=preload("res://assets/fish/desk.png")
+const PROUD=preload("res://assets/fish/proud.png")
 const CREW=preload("res://assets/fish/crew.png")
 const DEEP=Color("192342")
 const MINT=Color("77f4ac")
@@ -28,6 +29,43 @@ var fish_round={}
 var fish_summary={}
 var fish_trial=false
 var fish_keys=0
+var fish_start_score=0.0
+var fish_gain=0.0
+var fish_gain_time=0.0
+var fish_flash=0.0
+
+func fish_spark(x:int,y:int,r:int):
+	fill(x-r,y-2,2*r,4,GOLD)
+	fill(x-2,y-r,4,2*r,GOLD)
+	slab(x-5,y-5,10,10,LIGHT,3)
+
+func fish_streak(a:Dictionary,playing:bool):
+	var active=playing and a.phase=="away"
+	if not active and fish_gain_time<=0: return
+	var x=493
+	var y=214
+	if active:
+		var tier=Fish.tier(a)
+		var mult=Fish.combo(a)
+		box(x,y,450,92,DEEP,fish_flash>0)
+		txt("本次 +%.1f"%fish_gain,x+23,y+38,33,GOLD)
+		txt("每秒 +%.2f"%(Fish.RATE*mult),x+427,y+38,25,MINT,2)
+		var full=tier==Fish.MULTIPLIERS.size()-1
+		var amount=1.0 if full else fmod(a.chain,2.0)/2.0
+		fill(x+24,y+67,402,9,BLUE)
+		fill(x+24,y+67,roundi(402*amount),9,GOLD if full else MINT)
+		if fish_flash>0:
+			var dy=roundi(fish_flash*24)
+			var label=("满级！" if full else "加速！")+" × %.1f"%mult
+			slab(x+86,y-76+dy,278,55,DEEP,8)
+			txt(label,x+225,y-50+dy,33,GOLD,1)
+			fish_spark(x+62,y-42+dy,14)
+			fish_spark(x+386,y-55+dy,11)
+	else:
+		var dy=roundi(fish_gain_time*13)
+		box(x+66,y+9+dy,318,67,DEEP)
+		txt("本次得分  +%.1f"%fish_gain,x+225,y+41+dy,29,MINT,1)
+
 
 func fish_icon(x:int,y:int,u:int):
 	var palette={"x":Color("452441"),"y":Color("ffca37"),"o":Color("ff782b"),"w":LIGHT}
@@ -126,21 +164,28 @@ func fish_scene(a:Dictionary,playing:bool):
 	var boss_y=119+roundi(3*sin(t*2.2))
 	var boss_x=1091-9*pose
 	draw_texture_rect_region(CREW,Rect2(boss_x,boss_y,435,770),Rect2([139,622,1107][pose],5,282,499))
-	var player_pose=2 if a.phase=="turn" or a.result=="caught" else int(playing)
+	var danger=playing and a.phase!="away"
 	var shift=roundi(2*sin(t*(4 if playing else 7)))
-	draw_texture_rect_region(CREW,Rect2(22,204+shift,655,675),Rect2([41,534,1026][player_pose],529,460,478))
-	if pose==1:
+	var dst=Rect2(22,204+shift,655,675)
+	if a.phase!="away" and not playing:
+		# Side-eye during the turn, a satisfied grin once the screen is clear.
+		var grin=a.phase=="watch" and a.left<1.3 and a.left>.24
+		draw_texture_rect_region(PROUD,dst,Rect2(928 if grin else 41,6,823,865))
+		fish_spark(428,262,roundi(15+4*sin(t*7)))
+		fish_spark(465,302,roundi(10+3*sin(t*9)))
+		fish_spark(112,380,roundi(12+4*sin(t*8)))
+	else:
+		var player_pose=2 if danger else int(playing)
+		draw_texture_rect_region(CREW,dst,Rect2([41,534,1026][player_pose],529,460,478))
+	if danger:
 		var dy=roundi(sin(t*30)*6)
 		slab(1094,103+dy,56,86,LIGHT,9)
 		slab(1100,109+dy,44,74,Color("cf271f"),7)
 		txt("!",1121,145+dy,63,LIGHT,1)
-	if pose==2 and a.left>2.25 and fmod(t,1.6)<.19:
-		fill(1299,339,28,4,LIGHT)
-		fill(1311,327,4,28,LIGHT)
 
-func fish_gauge(a:Dictionary):
+func fish_gauge(a:Dictionary,playing:bool):
 	var away=a.phase=="away"
-	var odds=Fish.chance(a) if away else 100
+	var odds=Fish.chance(a)
 	# The number is always exact, the bar eases into the new reading over 180 ms.
 	var level=float(odds)
 	if away and a.step>0:
@@ -150,9 +195,9 @@ func fish_gauge(a:Dictionary):
 	var y=129
 	box(x,y,116,356,DEEP)
 	txt("回头率" if away else ("回头中" if a.phase=="turn" else "检查中"),x+58,y+32,24,LIGHT,1)
-	txt("%d%%"%odds if away else ("松手" if a.phase=="turn" else "别动"),x+58,y+70,33,color,1)
+	txt("%d%%"%odds,x+58,y+70,33,color,1)
 	slab(x+31,y+96,54,202,Color("050f29"),5)
-	var h=maxi(5,roundi(192*level/100.0))
+	var h=roundi(192*level/100.0)
 	fill(x+36,y+293-h,44,h,color)
 	fill(x+39,y+293-h,6,h,Color("ffffff55"))
 	for i in 9:
@@ -160,7 +205,9 @@ func fish_gauge(a:Dictionary):
 		fill(x+17,k,9,3,LIGHT)
 		fill(x+90,k,9,3,LIGHT)
 		if i in range(1,8): fill(x+36,k,44,2,Color("0a11293d"))
-	txt("%.1f 秒"%(ceilf(a.left*10)/10.0),x+58,y+322,21,LIGHT,1)
+	var label="可摸鱼" if odds<45 else "小心"
+	if not away: label="快松手" if playing else "工作中"
+	txt(label,x+58,y+322,23,CORAL if playing and not away else LIGHT,1)
 
 func fish_clock(seconds:int) -> String: return "%02d:%02d"%[floori(seconds/60.0),seconds%60]
 
@@ -169,37 +216,39 @@ func fish_hud(a:Dictionary,playing:bool):
 	box(12,7,321,62,PAPER)
 	icon("case",48,37,2)
 	txt("云帆科技",80,37,28)
-	var rest=ceili(Fish.LIMIT-a.elapsed)
-	txt(fish_clock(rest),309,37,32,RED if rest<=30 else INK,2)
+	fill(214,19,3,35,EDGE)
+	txt("研发部",267,37,24,BLUE,1)
 	box(340,5,1105,67,NAVY)
 	fish_icon(366,18,4)
 	txt("摸鱼进度",448,37,28,LIGHT)
 	slab(581,18,638,38,LIGHT,6)
 	slab(585,22,630,30,DEEP,4)
-	if a.score>0.5:
-		var width=roundi(a.score*5.0)
+	if a.score>0.0:
+		var width=roundi(a.score*4.68)
 		fill(589,26,width,22,MINT)
 		fill(589,26,width,5,Color("c8fff3"))
-	fill(1094,23,2,28,BLUE)
-	txt("%d / 100"%int(a.score),1204,37,23,LIGHT,2)
+	fill(1063,23,2,28,BLUE)
+	txt("%.1f / 100"%(floorf(a.score*10)/10.0),1199,37,23,LIGHT,2,129)
 	icon("bolt",1268,37,3)
 	txt("× %.1f"%Fish.combo(a),1356,37,34,GOLD,1)
 	var active=hit("fish_pause",1453,5,75,66)
 	box(1453,5,75,66,GOLD if active else PAPER)
 	for j in 2: fill(1475+20*j,23,10,29,DEEP)
-	var alert=a.phase=="turn"
-	var watching=a.phase=="watch"
+	var alert=playing and a.phase!="away"
 	var caption="领导在看同事，按住摸鱼"
 	var bg=DEEP
 	if alert:
 		bg=Color("c92821")
-		caption="领导回头了！快松手！" if playing else "切回工作了，保持松手！"
-	elif watching:
-		caption="领导正在看屏幕，别按！"
+		caption="领导在看！快松手！" if a.phase=="watch" else "领导回头了！快松手！"
+	elif a.phase!="away":
+		bg=Color("136354")
+		caption="嘿，早就切回来了！" if a.phase=="turn" else "认真工作中，保持松手"
 	elif playing:
-		caption="连摸 %.1f 秒    × %.1f"%[a.chain,Fish.combo(a)]
-		if Fish.chance(a)>=43: caption="小心回头！   × %.1f"%Fish.combo(a)
-	elif Fish.chance(a)>=43: caption="回头率升高，小心！"
+		var next=Fish.tier(a)+1
+		var step="已满级" if next==Fish.MULTIPLIERS.size() else "下档 ×%.1f"%Fish.MULTIPLIERS[next]
+		caption="连摸 %.1f 秒    "%a.chain+step
+		if Fish.chance(a)>=45: caption="小心回头！   × %.1f"%Fish.combo(a)
+	elif Fish.chance(a)>=45: caption="回头率升高，小心！"
 	if alert: draw_rect(Rect2(5,5,1526,854),Color("ff302790"),false,10)
 	var cx=768 if alert else 872
 	var half=297 if alert else 211
@@ -216,7 +265,8 @@ func draw_fish():
 	var a=fish_round
 	var playing=fish_keys!=0 or a.result in ["win","caught"]
 	fish_scene(a,playing)
-	fish_gauge(a)
+	fish_gauge(a,playing)
+	if panel=="fish": fish_streak(a,playing)
 	fish_hud(a,playing)
 	match panel:
 		"fish_ready":
@@ -224,15 +274,15 @@ func draw_fish():
 			txt("趁领导转身，摸满 100 点！",768,top+23,33,GREEN,1)
 			txt("按住鼠标左键或空格摸鱼，松开立刻切回工作。",768,top+82,25,INK,1)
 			txt("每秒按柱上的概率判定回头。越红，留给你松手的时间越短。",768,top+127,24,INK,1)
-			txt("看到红色警告就松手。检查时还在摸鱼，当场失败。",768,top+172,24,RED,1)
-			var hint="限时 3 分钟    ·    连续摸鱼最高 2 倍    ·    试玩不写入存档"
+			txt("听见警报就松手！等领导转开、提示「可摸鱼」再按。",768,top+172,24,RED,1)
+			var hint="没有倒计时    ·    连续摸鱼最高 3 倍    ·    试玩不写入存档"
 			if not fish_trial: hint="占用 2 小时，成功交付 1 份。被抓口碑 -8、领导信任 -1。"
 			txt(hint,768,top+240,22,BLUE,1)
 			button("fish_leave","返回",450,top+292,210,65)
 			button("fish_go","开始挑战    Enter",674,top+292,412,65,GOLD,"bolt")
 		"fish_pause":
 			dialog("已暂停","cup",355,738,false)
-			txt("进度 %d / 100    ·    剩余 %s"%[int(a.score),fish_clock(ceili(Fish.LIMIT-a.elapsed))],768,top+15,27,INK,1)
+			txt("进度 %.1f / 100    ·    最长连摸 %.1f 秒"%[a.score,a.best],768,top+15,27,INK,1)
 			txt("继续时先恢复工作，等领导移开视线再按。",768,top+65,24,BLUE,1)
 			button("fish_leave","结束试玩" if fish_trial else "保存回标题",460,top+101,255,58)
 			button("fish_go","继续    Esc",733,top+101,343,58,GOLD)
@@ -242,7 +292,7 @@ func draw_fish():
 			var won=a.result=="win"
 			var caught=a.result=="caught"
 			dialog("本次结算    /    "+("自由试玩" if fish_trial else "云帆科技"),"flag",455,842,false)
-			txt("摸鱼成功！" if won else ("被领导抓到了！" if caught else "时间到，进度没满！"),768,top+23,38,GREEN if won else RED,1)
+			txt("摸鱼成功！" if won else "被领导抓到了！",768,top+23,38,GREEN if won else RED,1)
 			var avoided=a.checks-int(a.phase=="watch")
 			txt("用时 %s     进度 %d / 100     躲过 %d 次检查     最长连摸 %.1f 秒"%[fish_clock(ceili(a.elapsed)),int(a.score),avoided,a.best],768,top+89,23,INK,1)
 			if fish_trial:

@@ -66,7 +66,11 @@ func load_state(source:Dictionary) -> bool:
 			if v not in range(5): return false
 		if a.key=="trade" and (a.count not in [12,24,40] or a.price not in MARKET_PRICES): return false
 		if a.key in ["regular","quiz","team","batch","late","pitch"] and source.firm!=0: return false
-	return super(source)
+	if not super(source): return false
+	if fishing():
+		s.pilot.shift.exposure=0.0
+		if s.pilot.shift.phase!="away": s.pilot.shift.step=0
+	return true
 
 func advance(real_seconds:float):
 	if s.hour<22 and not s.result and s.pending<0 and not s.pilot.shift:
@@ -374,7 +378,7 @@ func begin_fish() -> bool:
 func finish_fish() -> Dictionary:
 	if not fishing(): return {}
 	var a=s.pilot.shift
-	if a.result not in ["win","caught","timeout"]: return {}
+	if a.result not in ["win","caught"]: return {}
 	var before=[s.done,accrued(),s.mood,s.energy,s.rep,s.xp,s.money,trust(0)]
 	s.pilot.shift={}
 	s.activities.append("fish")
@@ -385,13 +389,12 @@ func finish_fish() -> Dictionary:
 		perform("regular")
 		resolving_fish=false
 	else:
-		var caught=a.result=="caught"
 		s.energy=maxi(0,s.energy-5-(9 if hunger()<20 else 0))
 		s.hour+=2
-		s.mood=maxi(0,s.mood-(10 if caught else 3))
-		s.rep=maxi(0,s.rep-(8 if caught else 0))
-		if caught: change_trust(0,-1)
-		note=("被领导发现摸鱼" if caught else "摸鱼超时")+"，本次未交付。"
+		s.mood=maxi(0,s.mood-10)
+		s.rep=maxi(0,s.rep-8)
+		change_trust(0,-1)
+		note="被领导发现摸鱼，本次未交付。"
 		log_item(note)
 	var summary={"units":s.done-before[0],"due":accrued()-before[1],"mood":s.mood-before[2],
 		"energy":s.energy-before[3],"rep":s.rep-before[4],"xp":s.xp-before[5],"net":s.money-before[6],"trust":trust(0)-before[7]}

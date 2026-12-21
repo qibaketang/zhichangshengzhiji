@@ -93,3 +93,45 @@ effect("safe", "pluck", [(0, 67, .13), (.09, 72, .18)], .42)
 effect("caught", "bass", [(0, 56, .23), (.19, 53, .23), (.40, 47, .58)], .83, -.12)
 effect("win", "bell", [(0, 72, .35), (.105, 76, .36), (.21, 79, .38), (.32, 83, .39),
                         (.48, 84, .65), (.48, 79, .63), (.48, 76, .6)], .84)
+
+
+# A parallel eight-bar rhythm follows the same 120 BPM harmony. Godot raises
+# this layer as the streak grows, then fades it out when work resumes.
+groove = [0.] * round(32 * BEAT * R)
+for bar, (root, chord) in enumerate(chords):
+    for b, index in zip([.58, 1, 1.58, 2.58, 3.58], [0, 1, 3, 2, 1]):
+        at = (bar * 4 + b) * BEAT
+        tone(groove, at, chord[index] + 12, .14, .13, "pluck")
+        tone(groove, at + .045, chord[index], .1, .035, "keys")
+    for b in range(4):
+        at = (bar * 4 + b) * BEAT
+        tone(groove, at, root + 12, .115, .122, "bass")
+        tone(groove, at + .16, 84, .07, .046, "brush")
+        tone(groove, at + .29, 78, .08, .074, "brush")
+write("groove", groove, .65)
+
+# Short, low wooden taps during work. Detuned damped resonances give each
+# key a different weight and a quieter mechanical return.
+for idx, offsets in enumerate([[0, .104, .235], [0, .15], [0, .086, .208, .32]]):
+    keys = [0.] * round((offsets[-1] + .16) * R)
+    for at in offsets:
+        base = rand.uniform(390, 525)
+        gain = rand.uniform(.66, 1.)
+        for dt, scale in [(0., 1.), (.062, .46)]:
+            for i in range(round(.087 * R)):
+                t = i / R
+                p = tau * t * base * (1.23 if dt else 1)
+                v = .39 * sin(p) + .23 * sin(2.13*p) + .17 * sin(4.27*p)
+                v += rand.uniform(-1, 1) * exp(-145*t)
+                keys[round((at+dt)*R)+i] += gain * scale * v * exp(-76*t) * min(1, 2500*t)
+    write("keys"+str(idx), keys, .45)
+
+effect("point", "keys", [(0, 74, .11)], .33, .19)
+effect("proud", "pluck", [(0, 72, .15), (.08, 76, .14), (.16, 79, .26), (.16, 83, .23)], .63)
+effect("cover", "keys", [(0, 64, .11), (.07, 71, .18), (.16, 76, .25)], .56, .018)
+effect("ready", "pluck", [(0, 60, .12), (.11, 67, .12), (.22, 72, .28)], .62)
+effect("risk", "bass", [(0, 49, .14), (.18, 48, .19)], .48, -.12)
+effect("combo2", "bell", [(0, 76, .18), (.069, 81, .21), (.14, 84, .28)], .49)
+effect("combo3", "bell", [(0, 76, .15), (.058, 79, .16), (.12, 83, .2), (.18, 86, .31)], .55)
+effect("combo4", "bell", [(0, 76, .17), (.05, 79, .19), (.10, 83, .19),
+                         (.15, 86, .25), (.21, 88, .38), (.21, 81, .41)], .64)

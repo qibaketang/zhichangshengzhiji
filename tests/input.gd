@@ -72,9 +72,13 @@ func start():
 	await tap(KEY_ESCAPE)
 	check_panel("fish")
 	game.fish_round.phase="watch"
+	game.fish_round.left=2.0
 	await click_at(502,795)
+	check_panel("fish")
+	verify(not game.fish_round.result,"mistaken tap is safe")
+	await hold(KEY_SPACE,.55)
 	check_panel("fish_end")
-	verify(game.fish_round.result=="caught","caught on first click")
+	verify(game.fish_round.result=="caught","caught when continuously exposed")
 	await press("fish_again")
 	check_panel("fish")
 	await tap(KEY_ESCAPE)
