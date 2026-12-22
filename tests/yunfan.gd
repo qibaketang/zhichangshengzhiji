@@ -34,7 +34,6 @@ func finish(r,key,price=18,stock=12):
 	var tickets=r.ticket_count()
 	for i in tickets:
 		answer(r)
-		r.work_tick(11.25)
 	check(not r.s.pilot.shift and r.receipt.good==tickets,"shift finished")
 	if r.s.pending>=0: r.respond(1 if r.event()[3][1]+r.s.money>=0 else 0)
 
@@ -50,29 +49,36 @@ func clock_and_save():
 	office(r)
 	check(r.begin_shift("regular"),"regular")
 	answer(r)
-	r.work_tick(11.25)
-	check(r.exercise()=="debug","alternate task")
-	r.hit_piece((r.anomaly()+1)%5)
-	check(not r.hit_piece(r.anomaly()),"no second guess")
-	s.pilot.shift.speed=0
-	r.work_tick(1000)
-	check(s.pilot.shift.elapsed==15 and not s.attended,"pause")
+	var a=s.pilot.shift
+	check(a.round==1 and a.good==1 and a.pick==0 and r.exercise()=="sequence","instant order, same rule")
+	check(r.hit_piece(a.order[0]),"first piece of second order")
+	check(not r.hit_piece((a.order[1]+1)%5) and a.pick==1,"error only retries the current step")
+	a.speed=0
+	r.advance(1000)
+	check(not r.hit_piece(a.order[1]) and a.pick==1 and not s.attended,"pause")
 	var saved=Yunfan.new()
 	check(saved.load_state(s) and saved.s==s,"restore partial shift")
-	saved.s.pilot.shift.speed=1
-	saved.work_tick(11.25)
-	answer(saved)
-	saved.work_tick(112.49)
-	check(not saved.s.attended,"no early payment")
-	saved.work_tick(0.02)
-	check(saved.s.hour==12 and saved.s.done==1 and saved.accrued()==730 and s.hour==9,"135s real shift")
+	var active=saved.s.pilot.shift
+	active.speed=1
+	for j in range(1,active.order.size()): check(saved.hit_piece(active.order[j]),"continue same order")
+	check(active.good==2 and not saved.s.attended,"early finish available")
+	saved.commit_shift()
+	check(saved.s.hour==12 and saved.s.done==1 and saved.accrued()==730 and s.hour==9,"early finish consumes full shift")
 	saved.commit_shift()
 	check(saved.accrued()==730 and saved.s.done==1,"one payout only")
+	var legacy=s.duplicate(true)
+	legacy.pilot.shift.erase("tickets")
+	legacy.pilot.shift.merge({"speed":4,"round":1,"elapsed":17.0,"pick":a.order.size()+1},true)
+	check(saved.load_state(legacy) and saved.s.pilot.shift.good==1 and saved.s.pilot.shift.pick==0,"upgrade old failed comparison")
+	check(saved.hit_piece(saved.s.pilot.shift.order[0]),"old order is playable")
 	r=fresh()
 	office(r)
 	r.begin_shift("regular")
-	r.work_tick(135)
-	check(not r.s.attended and not r.gross() and not r.s.done,"can't idle for delivery")
+	r.advance(135)
+	r.commit_shift()
+	check(not r.s.attended and not r.gross() and not r.s.done and r.s.pilot.shift.good==0,"can't idle for delivery")
+	r.abandon_shift()
+	check(r.s.hour==8 and not r.s.pilot.shift and not r.receipt,"abandon returns without rewards")
 	r=fresh()
 	r.advance(629.99)
 	check(r.s.hour==21,"day edge")
@@ -117,8 +123,18 @@ func decisions():
 	check(r.life_action("contract") and r.s.money==800 and r.s.contract.advance==80,"contract")
 	check(not r.life_action("rush") and not r.begin_shift("side"),"one gig")
 	r.settle()
-	finish(r,"finish")
-	check(not r.s.contract,"contract fulfilled")
+	office(r)
+	check(r.next_step().id=="act_finish","guide to active commission")
+	var expected=r.s.money+r.s.contract.balance
+	check(r.begin_shift("finish"),"start client release")
+	answer(r)
+	var next=r.s.pilot.shift.order
+	check(r.exercise()=="sequence" and r.hit_piece(next[0]),"commission second order uses same visible sequence")
+	for i in range(1,next.size()): r.hit_piece(next[i])
+	r.commit_shift()
+	check(not r.s.contract and r.s.money==expected+r.receipt.bonus,"commission fulfilled with correct pay")
+	r.commit_shift()
+	check(r.s.money==expected+r.receipt.bonus,"no double commission")
 	r=fresh()
 	check(not r.begin_shift("side"),"no remote cafe")
 	City.doorstep(r.s,City.CAFE)
@@ -145,7 +161,7 @@ func decisions():
 func week(seed_value:int,route:int):
 	var r=fresh(seed_value)
 	var s=r.s
-	var seconds=0
+	var actions=0
 	for day in range(1,8):
 		if day<=5:
 			office(r)
@@ -166,7 +182,7 @@ func week(seed_value:int,route:int):
 				else:
 					s.hour=17
 					finish(r,"late")
-			seconds+=270+(135 if route==1 else (90 if route==2 else 0))
+			actions+=2+(2 if route==1 and day==1 else int(route>0))
 		r.settle()
 		if s.result=="broke":
 			if seed_value==8: print("ROUTE ",route," D",s.day," bankrupt, due ",r.overdue())
@@ -180,7 +196,47 @@ func week(seed_value:int,route:int):
 	check(route!=0,"no waiting out rent")
 	check(s.unread and s.closed==1 and not r.overdue(),"first payday resolves")
 	check(s.debt==21000 and not r.can_batch(),"still in debt after one month")
-	if seed_value==8: print("ROUTE ",route," D7 cash ",s.money," debt ",s.debt," avg shift s ",seconds/5)
+	if seed_value==8: print("ROUTE ",route," D7 cash ",s.money," debt ",s.debt," shifts ",actions)
+
+func goals_and_needs():
+	var r=fresh()
+	check(r.next_step().id=="commute","guide to Yunfan")
+	r.s.zone="office"
+	check(r.next_step().id=="work" and not r.s.clocked,"guide to punch")
+	office(r)
+	check(r.next_step().id=="work" and r.next_step().title.contains("0 / 3"),"track delivery")
+	var cost=r.action("regular")[3]
+	r.s.pilot.base=18
+	check(r.action("regular")[3]==cost-9 and r.next_step().id=="food","hunger penalty and food prompt")
+	r.s.pilot.base=65
+	check(r.action("regular")[3]==cost+4,"satiated discount")
+	r.s.energy=29
+	r.s.mood=34
+	check(r.next_step().id=="food" and r.order_count(180)==5 and r.morale_bonus()==-3,"tired and low morale")
+	r.perform("break")
+	check(r.s.energy==47 and r.s.mood==49 and r.order_count(180)==4 and r.reason("break")!="","free rest once")
+	r.s.mood=75
+	check(r.morale_bonus()==4,"inspired")
+	r.s.event_today=true
+	finish(r,"regular")
+	check(r.receipt.morale==4 and r.receipt.food==-20 and r.s.done==1,"work settles status and delivery")
+	r=fresh()
+	City.doorstep(r.s,City.MARKET)
+	check(r.begin_shift("trade",-1,12,18),"before opening")
+	answer(r)
+	check(r.exercise()=="change" and not r.hit_piece((r.anomaly()+1)%5) and r.hit_piece(r.anomaly()),"retry change")
+	r.abandon_shift()
+	check(r.s.hour==8 and r.s.money==720 and not r.gig_used(),"cancel before opening without time jump")
+	r=fresh()
+	office(r)
+	r.s.event_today=true
+	finish(r,"regular")
+	finish(r,"quiz")
+	check(r.s.paid and r.next_step().id in ["act_rush","act_contract"],"follow up after daily quota")
+	r.s.day=6
+	check(r.next_step().id!="work","no office quota on weekend")
+	r.s.firm=-1
+	check(r.next_step().id=="jobs","re-employment")
 
 func integration():
 	var game=load("res://main.tscn").instantiate()
@@ -198,17 +254,16 @@ func integration():
 	game.activate("punch")
 	game.activate("do_regular")
 	answer(game.run)
-	game.update_shift(14)
-	game.activate("pace0")
+	game.activate("shift_pause")
 	var copy=game.s.duplicate(true)
 	game.activate("shift_exit")
 	check(game.s==baseline and not FileAccess.file_exists(game.save_path),"standard save untouched")
 	game.activate("pilot")
 	game.activate("pilot_resume")
-	check(game.panel=="shift" and game.s==copy,"resume paused shift from disk")
-	game.activate("pace1")
+	check(game.panel=="shift_pause" and game.s==copy,"resume paused shift from disk")
+	game.activate("shift_resume")
 	answer(game.run)
-	game.update_shift(122)
+	game.activate("shift_finish")
 	check(game.panel=="payout" and game.run.gross()==730,"restored wages")
 	game.activate("next")
 	game.activate("pilot_exit")
@@ -235,6 +290,7 @@ func start():
 	integration()
 	await process_frame
 	clock_and_save()
+	goals_and_needs()
 	decisions()
 	for seed_value in range(1,25):
 		for route in 3: week(seed_value,route)

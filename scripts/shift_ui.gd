@@ -5,6 +5,7 @@ var pilot_old={}
 var candidate
 var pilot_error=false
 var pilot_backup=false
+var shown_order=-1
 var piece_flash=0.0
 var piece_right=true
 var shift_save=0.0
@@ -33,7 +34,7 @@ func pilot_start_panel():
 		txt(["开局现金","第 4 天房租","创业负债"][j],l+78,y+219,21,BLUE)
 		txt(["¥ 720","¥ 1,250","¥ 22,000"][j],l+78,y+262,31,GREEN if j==0 else RED)
 	txt("第 2 天还 600 元，吃饭另付。欠租只宽限两天，等不到发薪。",x+6,y+340,24)
-	txt("按 L 吃饭   ·   F 部门动态   ·   B 查账   ·   1 倍速每小时 45 秒",x+6,y+390,22,BLUE)
+	txt("J 今日任务   ·   L 吃饭休息   ·   F 部门动态   ·   B 查账",x+6,y+390,22,BLUE)
 	rule(y+429)
 	if pilot_error:
 		txt("试点存档无法读取，已停止写入，请保留原档。",768,y+476,24,RED,1)
@@ -48,20 +49,68 @@ func pilot_start_panel():
 	button("pilot_create","另开试点" if saved else "自定义角色",x+185,y+511,285,65)
 	button("pilot_resume" if saved else "pilot_quick","继续上次试点" if saved else "普通难度  ·  第一天",x+486,y+511,434,65,GOLD,"flag")
 
+func agenda_panel():
+	var goal=run.next_step()
+	dialog("今日任务   /   第 %d 天     "%s.day+run.time_label(),"flag",752,948)
+	var x=dialog_x+31
+	box(x,top,886,126,NAVY,true)
+	icon("flag",x+43,top+40,3)
+	txt(goal.title,x+83,top+40,31,GOLD,0,760)
+	txt(goal.detail,x+26,top+90,23,LIGHT,0,831)
+	var duty=s.firm>=0 and not run.weekend() and not s.handover
+	var titles=["工位打卡","赚取底薪","完成今日指标"]
+	var lines=["11 点前到岗","应发 +%d 元"%int(run.salary()/5.0),"奖金 +%d 元"%run.bonus_today()]
+	var done=[s.clocked,s.attended,s.paid]
+	if not duty:
+		titles=["补充状态","外快机会","睡前查账"]
+		lines=["吃饭或休息","每日选一份","今晚留足现金"]
+		done=[run.hunger()>=20 and s.energy>=30 and s.mood>=35,run.gig_used(),run.schedule()[0].left>=0]
+	for i in 3:
+		var l=x+300*i
+		box(l,top+144,286,112,Color("ceeee1") if done[i] else LIGHT)
+		icon("star" if done[i] else ["case","coin","flag"][i],l+36,top+180,2)
+		txt(titles[i],l+67,top+180,23,GREEN if done[i] else INK)
+		var tag="已完成" if done[i] else lines[i]
+		if duty and i==2: tag="%d / %d    "%[s.done,run.target()]+tag
+		txt(tag,l+143,top+223,21,GREEN if done[i] else BLUE,1,258)
+	var risk=run.pressure()
+	txt("手头 ¥ %s    待发 ¥ %s"%[money(s.money),money(run.accrued())],x+4,top+295,23)
+	txt(risk.label,x+877,top+295,23,RED if risk.level else GREEN,2)
+	var career="重新入职后可以继续争取晋升。"
+	if s.firm>=0:
+		if s.level>=run.final_level(): career="最高职级已达成，下一步积攒资产，实现财务自由。"
+		else:
+			var g=run.targets()
+			career="下一级 · %s    达标 %d/%d 天    绩效 %d/%d    专业 %d/%d    口碑 %d/%d"%[run.next_role(),s.wages,(s.level+1)*3,s.xp,g[0],s.skill,g[1],s.rep,g[2]]
+	txt(career,x+4,top+341,21,BLUE,0,879)
+	rule(top+376)
+	txt("工单状态    体力 %d     心情 %d     饱腹 %d     健康 %d"%[s.energy,s.mood,run.hunger(),s.pilot.health],x+4,top+407,23)
+	txt(run.condition_summary(),x+4,top+450,22,BLUE,0,880)
+	button("food","用餐与休息",x,top+495,208,55,LIGHT,"cup")
+	button("brief" if not run.request_block() else "today","晨会急单" if not run.request_block() else "今日机会",x+221,top+495,208,55,LIGHT,"case")
+	button("bank","查账周转",x+442,top+495,208,55,LIGHT,"coin")
+	button("profile","晋升条件",x+663,top+495,222,55,LIGHT,"note")
+	button("close","自由活动",x,top+568,234,61)
+	button("follow_step",goal.button+"    Enter",x+249,top+568,636,61,GOLD,"flag")
+
 func food_panel():
-	dialog("晴湾食堂    /    "+run.time_label(),"cup",755,920)
+	dialog("吃饭与休息    /    "+run.time_label(),"cup",814,948)
 	var x=dialog_x+30
-	txt("现金 ¥ %s    体力 %d    饱腹 %d    健康 %d"%[money(s.money),s.energy,run.hunger(),s.pilot.health],x,top+12,25)
-	txt("每 9 分钟消耗 1 饱腹。空腹无法开工，睡前饱腹低于 10 会伤身。",x,top+55,22,BLUE,0,850)
+	txt("现金 ¥ %s    体力 %d    心情 %d    饱腹 %d    健康 %d"%[money(s.money),s.energy,s.mood,run.hunger(),s.pilot.health],x,top+12,24)
+	txt(run.condition_summary(),x,top+55,21,BLUE,0,883)
 	for i in 5:
 		var a=Yunfan.MEALS[i]
 		var why=run.meal_reason(i)
-		var hint="饱腹 +%d    体力 +%d    心情 +%d    健康 +%d"%[a[2],a[3],a[4],a[5]]
+		var after=mini(100,run.hunger_at(run.now_minute()+a[6])+a[2])
+		var hint="饱腹 %d → %d    体力 %+d    心情 %+d    健康 %+d"%[run.hunger(),after,mini(100-s.energy,a[3]),mini(100-s.mood,a[4]),mini(100-s.pilot.health,a[5])]
 		if why: hint=why+"    /    "+hint
-		row("eat_"+str(i),a[0]+"    ¥ %d    ·    %d 分钟"%[a[1],a[6]],hint,top+97+90*i,["cup","bolt","star","heart","heart"][i],GOLD if i==1 else LIGHT,why!="")
-	txt("健康低于 45，睡眠少恢复 25 体力。体力低于 15 时熬夜会伤身。",768,top+569,21,BLUE,1)
-	button("bike","通勤目标  ·  电动车",x,top+598,405,49,PAPER,"bus")
-	button("close","继续今天",x+423,top+598,435,49,GOLD)
+		row("eat_"+str(i),a[0]+"    ¥ %d    ·    %d 分钟"%[a[1],a[6]],hint,top+87+87*i,["cup","bolt","star","heart","heart"][i],GOLD if i==1 else LIGHT,why!="")
+	var reason=run.reason("break")
+	var rest_hint="体力 %+d    心情 %+d    饱腹 %d → %d    每天一次"%[mini(100-s.energy,18),mini(100-s.mood,15),run.hunger(),run.hunger_at(run.now_minute()+60)]
+	row("do_break","休息片刻    免费    ·    1 小时",reason if reason else rest_hint,top+522,"moon",Color("b1e4d9"),reason!="")
+	txt("饱腹每 9 分钟减 1。低于 20 工作更累，达到 65 更省力。健康低于 45 睡眠少恢复 25 体力。",768,top+625,20,BLUE,1,875)
+	button("bike","通勤目标  ·  电动车",x,top+646,410,47,PAPER,"bus")
+	button("close","继续今天",x+428,top+646,460,47,GOLD)
 
 func bike_panel():
 	dialog("通勤目标   /   第一辆电动车","bus",525,796)
@@ -111,92 +160,104 @@ func shift_piece(lane:int,i:int,x:float,y:float):
 
 func shift_panel():
 	var a=s.pilot.shift
+	shown_order=a.round
 	var lane=a.lane
-	var complete=a.pick>=a.order.size()
-	var wrong=a.pick>a.order.size()
-	var kind=run.exercise()
+	var change=run.exercise()=="change"
 	var label=["发布台","咖啡吧","夜市档口"][lane]
-	dialog(label+"   /   "+a.name+"     "+run.shift_clock(),["case","cup","coin"][lane],774,1088,false)
+	dialog(label+"   /   "+a.name,["case","cup","coin"][lane],774,1088,false)
 	var x=dialog_x+34
 	var y=top
 	var n=run.ticket_count()
-	var due=run.now_minute()+a.duration
-	txt("本班进度",x,y+12,22,BLUE)
-	meter(x+114,y,530,23,a.elapsed,a.duration,CYAN)
-	txt("%02d:%02d 收工    已完成 %d / %d"%[int(due/60.0),due%60,a.good,n],x+1018,y+11,23,GREEN,2)
+	var due=run.shift_start()+a.duration
+	button("shift_pause","退出  Esc",x+862,y-83,157,47,GOLD)
+	txt("完成 %d / %d"%[a.good,n],x,y+12,23,BLUE)
+	meter(x+145,y,421,23,a.good,n,CYAN)
+	txt("占用 %d 小时    %02d:%02d 收工"%[int(a.duration/60.0),int(due/60.0),due%60],x+1018,y+11,23,GREEN,2)
 	box(x,y+56,1020,248,NAVY,true)
 	var items=[Yunfan.RELEASES,Yunfan.DRINKS,Yunfan.SNACKS][lane]
 	var subject=items[(s.pilot.work_no+a.round+s.seed)%items.size()]
-	if kind=="debug": subject+="    /    排查错位"
-	elif kind=="change": subject="收银找零    /    实收 100 元"
-	txt("%02d    "%(a.round+1)+subject,x+29,y+96,28,GOLD)
-	txt("已暂停" if not a.speed else (("已错过本单" if wrong else "已完成，准备下一单") if complete else "下一单还剩 %.1f 秒"%((15.0-fmod(a.elapsed,15.0))*0.75/a.speed)),x+987,y+96,23,CYAN,2)
-	if kind=="change":
+	if change: subject="收银找零    /    实收 100 元"
+	txt("%02d    "%(a.round+1)+subject,x+29,y+96,27,GOLD,0,680)
+	var status="选找零金额" if change else "第 %d / %d 步"%[a.pick+1,a.order.size()]
+	if piece_flash>0 and piece_right and a.pick==0: status="上一单完成！"
+	txt(status,x+987,y+96,23,CYAN,2)
+	if change:
 		txt("每份 %d 元，顾客要 %d 份。应该找回多少钱？"%[a.price,1+int(a.round/2.0)%4],768,y+189,32,LIGHT,1)
-	var steps=5 if kind=="debug" else (0 if kind=="change" else a.order.size())
-	for j in steps:
-		var i=j if kind=="debug" else a.order[j]
-		var cx=768+(j-(steps-1)/2.0)*183
-		var done=j<a.pick and not wrong
-		var here=j==a.pick and kind=="sequence"
-		slab(cx-74,y+135,148,112,GREEN if done else (GOLD if here else BLUE),6)
-		slab(cx-70,y+139,140,104,Color("246258") if done else Color("363c5d"),4)
-		shift_piece(lane,i,cx,y+178)
-		txt(PIECES[lane][i],cx,y+221,21,GOLD if here else LIGHT,1)
-		if j<steps-1: txt(">",cx+92,y+191,24,GOLD if done else LIGHT,1)
-	var clue=["按上方顺序连接模块","按配方依次加入原料","按订单顺序放入配料"][lane]+"    ·    点击下方卡片或按 1 至 5"
-	if kind=="debug": clue="对照上方标准，选出下方唯一错误的模块。只有一次机会。"
-	elif kind=="change": clue="选择下方正确的找零金额。只有一次机会。"
-	if wrong: clue="本单未通过，金色数字对应正确选项  "+str(run.anomaly()+1)
-	elif piece_flash>0 and not piece_right: clue="顺序不对，当前这单从头重试。"
-	txt(clue,768,y+271,22,Color("ffb4b1") if piece_flash>0 and not piece_right else LIGHT,1)
+	else:
+		for j in a.order.size():
+			var i=a.order[j]
+			var cx=768+(j-(a.order.size()-1)/2.0)*183
+			var done=j<a.pick
+			var here=j==a.pick
+			slab(cx-74,y+127,148,112,GREEN if done else (GOLD if here else BLUE),6)
+			slab(cx-70,y+131,140,104,Color("246258") if done else Color("363c5d"),4)
+			shift_piece(lane,i,cx,y+168)
+			txt("%d   "%(i+1)+PIECES[lane][i],cx,y+214,22,GOLD if here else LIGHT,1)
+			if j<a.order.size()-1: txt(">",cx+92,y+187,24,GOLD if done else LIGHT,1)
+	var clue="选出应找的金额，算错可以重试。" if change else "按上方顺序点下方卡片，或按对应数字键 1 至 5"
+	var error=piece_flash>0 and not piece_right
+	if error:
+		clue="金额不对，再算一次。" if change else "这一步需要「%s」，按 %d 继续，已完成步骤保留。"%[PIECES[lane][a.order[a.pick]],a.order[a.pick]+1]
+	txt(clue,768,y+271,22,Color("ffb4b1") if error else LIGHT,1)
 	for i in 5:
 		var l=x+i*207
-		var hov=not complete and hit("piece"+str(i),l,y+325,190,128)
+		var hov=hit("piece"+str(i),l,y+325,190,128)
 		var dy=-4 if hov else 0
-		var k=(i+1+a.round%4)%5 if kind=="debug" and run.anomaly()==i else i
-		box(l,y+325+dy,190,128,TINTS[k],hov or (complete and kind!="sequence" and i==run.anomaly()))
+		box(l,y+325+dy,190,128,TINTS[i],hov)
 		txt(i+1,l+24,y+349+dy,21,INK,1)
-		if kind=="change":
+		if change:
 			var sum_due=run.change_due()+[0,5,-4,8,-9][posmod(i-run.anomaly(),5)]
 			txt("¥ "+str(sum_due),l+95,y+397+dy,33,INK,1)
 		else:
-			shift_piece(lane,k,l+95,y+374+dy)
-			txt(PIECES[lane][k],l+95,y+425+dy,24,INK,1)
-	var reward="每单绩效 +2，最多 14。完成 75% 额外获得专业 +1，基础工作自动推进。"
-	if a.key=="regular": reward="本班至少完成 2 单才计交付。每单额外绩效 +2，完成 %d 单专业 +1。"%ceili(n*0.75)
-	if lane==2: reward="进货 %d 份，每份卖 %d 元。基础可卖 8 份，每单再备 4 份，受客流限制。"%[a.count,a.price]
-	elif a.key=="late": reward="加班固定收入 125 元，完成订单还可拿操作奖励。"
-	elif a.key in ["side","freelance","rush","consult","finish"]: reward="每单额外 +3 元，最多 36 元。班次结束后与报酬一起到账。"
+			shift_piece(lane,i,l+95,y+374+dy)
+			txt(PIECES[lane][i],l+95,y+425+dy,24,INK,1)
+	var reward="完成 2 单可收工，做满另奖 %d 元。"%run.order_reward(n)
+	if run.career_shift():
+		reward="完成 2 单可收工，做满额外绩效 +%d（含心情 %+d），完成 %d 单专业 +1。"%[run.order_reward(n),run.morale_bonus(),ceili(n*.75)]
+	elif lane==2: reward="进货 %d 份，每份卖 %d 元。做满可供应 %d 份，销量还看客流。"%[a.count,a.price,mini(a.count,8+int(a.duration/15.0)*4)]
 	txt(reward,768,y+494,22,BLUE,1,1010)
 	rule(y+527)
-	txt("班次速度",x+6,y+581,22)
-	for i in 4:
-		var speed=[0,1,2,4][i]
-		button("pace"+str(speed),["暂停","1×","2×","4×"][i],x+125+i*115,y+552,102,60,GOLD if a.speed==speed else LIGHT)
-	button("shift_exit","保存班次，回标题",x+649,y+552,368,60,LIGHT,"note")
-	txt("每 15 个游戏分钟来一单。按空格暂停或继续。",768,y+643,20,MUTE,1)
+	button("shift_pause","暂停与退出",x,y+550,244,61,LIGHT)
+	button("shift_exit","保存班次，回标题",x+260,y+550,328,61,LIGHT,"note")
+	var action="再完成 %d 单可收工"%(2-a.good)
+	if a.good>=2:
+		var detail="绩效 +%d" if run.career_shift() else "奖励 +%d 元"
+		action="收工   "+("按客流结算" if lane==2 else detail%run.order_reward(a.good))+"   Enter"
+	button("shift_finish",action,x+605,y+550,414,61,GOLD,"flag",a.good<2)
+	txt("不计时，做完立即换单。提前收工也会消耗整班时间和体力。",768,y+643,20,MUTE,1)
+
+func shift_pause_panel():
+	var a=s.pilot.shift
+	dialog("暂停   /   "+a.name,"case",490,806,false)
+	txt("已完成 %d / %d 单    ·    本班 %d 小时"%[a.good,run.ticket_count(),int(a.duration/60.0)],768,top+18,28,INK,1)
+	txt("放弃后返回现场，清空本班进度，不消耗时间和体力，也没有收入。",768,top+77,21,BLUE,1,740)
+	if a.good>=2: duo("shift_resume","继续操作  Esc","shift_finish","按整班耗时结算",top+136)
+	else: primary("shift_resume","继续操作  Esc",top+136)
+	button("shift_abandon","放弃本班，返回现场",dialog_x+28,top+213,750,60,Color("ffd2bc"))
+	button("shift_exit","保存班次，回标题",dialog_x+28,top+290,750,60,LIGHT,"note")
 
 func payout_panel():
 	var r=run.receipt
-	dialog("收工了   /   "+r.title,"star",544,886,false)
+	dialog("收工了   /   "+r.title,"star",599,908,false)
 	var x=dialog_x+31
-	box(x,top,824,135,NAVY,true)
+	box(x,top,846,135,NAVY,true)
 	for i in 3:
-		var l=x+138+i*274
+		var l=x+141+i*282
 		var change=[r.net,r.due,r.xp][i]
 		txt(["手头现金","待发工资","本次绩效"][i],l,top+36,23,LIGHT,1)
 		txt("%+d"%change,l,top+88,35,GOLD if i==0 else CYAN,1)
-	txt("完成 %d / %d 单    ·    现金 ¥ %s    ·    "%[r.good,r.total,money(s.money)]+run.pressure().label,768,top+182,24,INK,1,800)
-	paragraph(r.line,x+15,top+242,790,22,BLUE)
-	primary("next","继续    /    "+run.time_label(),top+342,"flag")
+	txt("完成 %d / %d 单    ·    交付 %+d    ·    "%[r.good,r.total,r.units]+run.pressure().label,768,top+173,24,INK,1,820)
+	txt("体力 %+d     心情 %+d     饱腹 %+d     心情对工单的加成 %+d"%[r.energy,r.mood,r.food,r.morale],768,top+221,22,BLUE,1,828)
+	paragraph(r.line,x+12,top+279,818,22,BLUE)
+	if s.pending>=0 or s.unread or s.result or s.hour>=22: primary("next","继续    /    "+run.time_label(),top+397,"flag")
+	else: duo("next","返回现场","mission","下一步 · "+run.next_step().title,top+397)
 
 func pilot_guide():
 	dialog("云帆科技   /   入职手册","book",668,896)
 	var lines=[
-		["通勤","按 M 去云帆科技，11 点前打卡，每天交付 3 份。"],
-		["上班","功能开发每天一次，完成后计入交付。处理工单每班至少完成 2 单。"],
-		["生活","按 L 吃饭或看诊。低饱腹工作更累，睡前注意健康。"],
+		["任务","按 J 看下一步，按 M 去公司。11 点前打卡，每天交付 3 份。"],
+		["上班","工单按顺序点，完成 2 单可收工，Esc 可退出。功能开发每天一次。"],
+		["生活","L 用餐休息。体力低于 30 多做 1 单，心情达到 75 多得 4 绩效。"],
 		["外快","每天选一种。夜市亲自备餐，跑单要去指定地点签收。"],
 		["账单","2 日还款，4 日交租，6 日再还，7 日发薪。逾期宽限两天。"],
 		["周转","按 B 查账，每月在预支和短借中二选一。"],

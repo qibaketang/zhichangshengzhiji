@@ -144,7 +144,7 @@ func month_panel():
 	primary("read","进入新月份" if s.unread else "返回银行",top+550,"sun")
 
 func work_panel():
-	dialog(run.firm()[0]+"   /   "+run.title()+(" · 试用" if s.trial else ""),"case",698,780)
+	dialog(run.firm()[0]+"   /   "+run.title()+(" · 试用" if s.trial else ""),"case",768 if pilot() and s.clocked else 698,780)
 	txt("今日交付 %d / %d"%[s.done,run.target()],dialog_x+34,top+13,26,GREEN if s.paid else INK)
 	txt("本月应发 ¥ "+money(run.accrued()),dialog_x+747,top+13,26,GREEN,2)
 	rule(top+50)
@@ -165,7 +165,7 @@ func work_panel():
 	var units=1+run.aid()+int(s.office.assistant)
 	if pilot():
 		var block=run.fish_block()
-		var details="2 小时    成功交付 %d 份    心情 +15    失败扣 8 点口碑    每天一次"%units
+		var details="2 小时    体力 -%d    成功交付 %d 份    心情 +15    失败口碑 -8    每天一次"%[14 if run.hunger()<20 else 5,units]
 		row("do_fish",Yunfan.DEVELOPMENT_NAME+"   /   按需求编写代码，提交验收",block if block else details,top+57,"bolt",GOLD,block!="")
 	action_row("regular",top+(142 if pilot() else 78),"case",("   /   连接模块，完成 2 单交付 %d 份" if pilot() else "   /   自动完成，交付 %d 份")%units)
 	action_row("quiz",top+(227 if pilot() else 172),"note","   /   "+Career.Professions.JOBS[s.job][2]+"，答对交付 %d 份"%(2+run.aid()+int(s.office.assistant)+int(run.expert()>0)))
@@ -181,10 +181,14 @@ func work_panel():
 	elif run.team_size(): tip="下属 %d 人，今天剩余自动协助 %d 份。"%[run.team_size(),run.aid()]
 	elif run.expert(): tip="专家加成已生效，攻坚成功后多交 1 份。"
 	action_row("batch",top+(397 if pilot() else 360),"bolt","   /   完成剩余指标")
-	txt(tip,768,top+(495 if pilot() else 484),21,BLUE,1)
+	txt(tip,768,top+(495 if pilot() else 484),21,BLUE,1,721)
 	txt("绩效 %d    专业 %d    口碑 %d"%[s.xp,s.skill,s.rep],dialog_x+32,top+539,22,GREEN)
 	var label="晨会急单" if not run.request_block() else ("处理消息" if not run.office_block("news") else "部门动态")
 	button("brief" if not run.request_block() else "staff",label+"   F",dialog_x+440,top+511,308,54,GOLD,"flag")
+	if pilot():
+		button("food","吃饭休息   L",dialog_x+30,top+580,207,56,LIGHT,"cup")
+		button("mission","今日任务   J",dialog_x+249,top+580,203,56,PAPER,"note")
+		txt("心情 %d   饱腹 %d   体力 %d"%[s.mood,run.hunger(),s.energy],dialog_x+747,top+608,21,RED if s.mood<35 or s.energy<30 or run.hunger()<20 else BLUE,2,282)
 
 func sprint_panel():
 	dialog(["核对工单","校对色号","核对凭证"][s.firm]+"    /    限时攻坚","star",528,800,false)
@@ -201,6 +205,8 @@ func action_row(id,y,ico,extra=""):
 	var a=run.action(id)
 	var why=run.reason(id)
 	var line="%d 小时   "%a[1] + run.effects([a[0],-a[2],a[3],a[4],a[5],a[6],a[7]])
+	if pilot() and id in ["regular","batch","team"]:
+		line="%d 小时   %d 单   体力 %d→%d   心情 %+d   饱腹 %d→%d   基础绩效 +%d"%[a[1],run.order_count(a[1]*60),s.energy,clampi(s.energy+a[3],0,100),a[4],run.hunger(),run.hunger_at(run.now_minute()+a[1]*60),a[7]]
 	if id=="quiz":
 		line="%d 小时   体力 %d   答对得 %d 绩效、2 专业、3 口碑"%[a[1],a[3],a[7]+run.expert()*8]
 	row("do_"+id,a[0]+extra,line if why=="" else why,y,ico,LIGHT,why!="")

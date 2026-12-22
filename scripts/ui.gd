@@ -159,7 +159,7 @@ func hud():
 		var y=56+i*40
 		icon("bolt" if i==0 else "heart",269,y,2)
 		meter(290,y-10,87,20,v,100,Color("43cf93") if i==0 else Color("fd7175"))
-		txt(v,410,y,20,RED if v<=20 else INK,2)
+		txt(v,410,y,20,RED if v<(30+i*5 if pilot() else 21) else INK,2)
 	box(544,22,448,64)
 	icon("sun" if s.hour<18 else "moon",580,54,2)
 	txt(run.date_label(),611,54,23,INK,0,154)
@@ -188,11 +188,12 @@ func hud():
 	box(1154,150,275,53,[GREEN,Color("aa611d"),RED,Color("94214d")][risk.level],warn)
 	txt(risk.label,1291,176,22,LIGHT,1,255)
 	if pilot():
-		var low=run.hunger()<20 or s.pilot.health<45
+		var low=run.hunger()<20 or s.pilot.health<45 or s.energy<30 or s.mood<35
 		var open=hit("food",22,218,381,54)
 		box(22,218,381,54,RED if low else NAVY,open)
 		icon("cup",50,245,2)
-		txt("饱腹 %d    健康 %d    用餐 L"%[run.hunger(),s.pilot.health],79,245,22,LIGHT,0,309)
+		var state="吃饭休息" if not low else ("饿了" if run.hunger()<20 else ("疲劳" if s.energy<30 else ("低落" if s.mood<35 else "看诊")))
+		txt("饱腹 %d   健康 %d   %s L"%[run.hunger(),s.pilot.health,state],79,245,22,LIGHT,0,309)
 		if s.pilot.courier:
 			var stop=run.delivery_stop()
 			var d=s.pilot.courier
@@ -245,8 +246,12 @@ func hud():
 	if run.overdue():
 		task_name="逾期 %d 元 · 第 %d 天截止"%[run.overdue(),s.deadline_cash]
 		hint="已失去住所 · 补缴可恢复" if run.homeless() else "打开银行，补缴账单"
+	if pilot():
+		var guide=run.next_step()
+		task_name="任务  J    "+guide.title
+		hint=guide.button+"   ·   "+("已达标" if s.paid else ("交付 %d/%d"%[s.done,run.target()] if run.due() else "自由时间"))
 	hover=hit("mission",22,740,392,101)
-	box(22,740,392,101,NAVY,hover)
+	box(22,740,392,101,NAVY,hover or pilot())
 	icon("flag",64,790,3)
 	txt(task_name,101,771,24,GOLD,0,277)
 	txt(hint,101,809,22,LIGHT,0,286)

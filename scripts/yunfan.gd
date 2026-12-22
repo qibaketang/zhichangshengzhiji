@@ -62,7 +62,9 @@ func load_state(source:Dictionary) -> bool:
 		var a=p.shift
 		if not a.has_all(["key","name","duration","elapsed","round","order","pick","good","bad","choice","count","price","speed","lane","paid","start_xp","start_cash","start_due","start_completed"]): return false
 		if a.key not in WORK+GIGS+["late","trade"] or a.lane not in [0,1,2]: return false
-		if a.duration<=0 or a.elapsed<0 or a.elapsed>=a.duration or a.speed not in [0,1,2,4]: return false
+		if a.duration not in [60,120,180,240,300] or a.good not in range(int(a.duration/15.0)+1): return false
+		if a.has("tickets") and (a.tickets not in range(3,22) or a.good>=a.tickets or a.round!=a.good): return false
+		if a.elapsed<0 or a.elapsed>=a.duration or a.speed not in [0,1,2,4]: return false
 		if not a.order is Array or a.order.size() not in range(3,6) or a.pick not in range(a.order.size()+2): return false
 		for v in a.order:
 			if v not in range(5): return false
@@ -70,8 +72,72 @@ func load_state(source:Dictionary) -> bool:
 		if a.key in ["regular","quiz","team","batch","late","pitch"] and source.firm!=0: return false
 	if not super(source): return false
 	if fishing(): Fish.upgrade(s.pilot.shift)
-	elif s.pilot.shift.get("key")=="regular": s.pilot.shift.name=TICKET_NAME
+	elif s.pilot.shift:
+		var a=s.pilot.shift
+		if a.key=="regular": a.name=TICKET_NAME
+		if not a.has("tickets"):
+			# Legacy timed shifts could be waiting on a finished or failed card.
+			# Keep earned orders and any valid partial sequence, never count it twice.
+			a.tickets=maxi(order_count(a.duration),a.good+1)
+			var replace_order=a.pick>=a.order.size() or (a.lane==0 and a.round%2==1) or (a.lane==2 and a.round!=a.good)
+			a.round=a.good
+			a.elapsed=float(a.duration)*a.good/a.tickets
+			a.speed=mini(1,a.speed)
+			if replace_order: new_ticket()
+		elif a.pick>=a.order.size(): return false
 	return true
+
+# Objectives are derived from the same facts that pay wages, clear bills
+# and unlock promotions. Changing routes or loading a save needs no quest flags.
+func step(title:String,detail:String,action_id:String,button:String) -> Dictionary:
+	return {"title":title,"detail":detail,"id":action_id,"button":button}
+
+func next_step() -> Dictionary:
+	if s.pilot.courier:
+		var stop=delivery_stop()
+		var near=City.street(s) and City.distance(s,stop)<=110
+		return step("配送 · "+City.STOPS[stop][0],"剩 %d 分钟，全部签收到账 %d 元。"%[s.pilot.courier.end-now_minute(),s.pilot.courier.pay],"dropoff" if near else "waybill","交给顾客" if near else "导航至收货点")
+	if overdue() and (s.money>=overdue() or s.day>=s.deadline_cash):
+		return step("补缴 %d 元"%overdue(),"第 %d 天睡前补齐。现金不够，可以找外快或周转。"%s.deadline_cash,"bank","查看欠款与周转")
+	if s.firm<0: return step("重新入职","云帆科技在商务街，先找回稳定的工资。","jobs","查看招聘")
+	var workday=due() and fits(2,20)
+	if workday and not s.clocked:
+		var hint="11 点前打卡，迟到会扣 5 点口碑。" if s.hour<11 else "现在打卡会扣 5 点口碑，今天仍可以交付。"
+		if s.zone!="office": return step("到云帆科技上班",hint,"commute","选路线去公司")
+		return step("去工位打卡",hint,"work","走到我的工位")
+	if s.contract and s.contract.due<=s.day and not unavailable(activity("finish")):
+		return step("交付到期委托","今天收尾可拿回 %d 元，拖到明天会违约。"%s.contract.balance,"act_finish","查看委托")
+	if (hunger()<20 or s.energy<30 or s.mood<35) and now_minute()<1290:
+		if hunger()<20 and (not meal_reason(0) or not meal_reason(3)):
+			return step("补充饱腹","空腹无法开工，饱腹低于 20，处理工单多耗 9 体力。","food","先吃点东西")
+		if (s.energy<30 or s.mood<35) and not reason("break"):
+			return step("休息一下","休息 1 小时恢复 18 体力和 15 心情，每天免费一次。","food","安排休息")
+		if (s.energy<15 or s.mood<15) and not meal_reason(2):
+			return step("恢复状态","鲜虾定食可以补充体力和心情，再去工位看看。","food","查看餐食")
+	if workday and (not reason("regular") or not fish_block() or not reason("quiz") or not reason("batch")):
+		if s.zone!="office": return step("回公司交付","今日还差 %d 份，最晚 20 点完成。"%(target()-s.done),"commute","选路线回公司")
+		var hint="处理工单交 1 份，攻坚答对交 2 份。今天达标再得 %d 元。"%bonus_today()
+		if not s.attended: hint="先处理工单或完成功能开发，首份交付计入底薪 %d 元。"%int(salary()/5.0)
+		elif reason("regular"): hint="留意时间和体力，选工位上仍可完成的任务。"
+		elif s.challenge: hint="处理工单可重复交付，20 点前达标再得 %d 元。"%bonus_today()
+		return step("今日交付 %d / %d"%[s.done,target()],hint,"work","前往工位")
+	if not review_block():
+		return step("申请晋升","升到%s，月薪增加 %d 元。"%[next_role(),raise_amount()],"meeting","去会议桌申请")
+	if s.deadline and s.paid and not reason("regular"):
+		return step("推进项目 %d / %d"%[s.progress,s.project_goal],"第 %d 天截止，完成可拿 %d 元，继续交付也能推进。"%[s.deadline,s.bonus],"work","前往工位")
+	if not office_cost("late","stay"):
+		return step("加班赚现钱","今晚可以加班 2 小时，底薪 125 元，也可以准时下班。","late","看看加班安排")
+	if pressure().level and not gig_used():
+		var job=activity("rush")
+		if not unavailable(job):
+			return step("抢单补现金","%s需 %d 小时，基础报酬 %d 元，今天还能做一份外快。"%[job.name,job.hours,job.cash],"act_rush","查看这份外快")
+		if not unavailable(activity("contract")):
+			return step("接委托补现金","先收 %d 元，明天交付再收尾款。失约需退预付，还会扣口碑。"%contract_advance(),"act_contract","查看委托风险")
+	if pressure().level and schedule()[0].left<0:
+		return step("今晚现金不足","睡前看看预支、短借和存款能补多少缺口。","bank","查看银行")
+	if s.hour>=18 or s.paid or not fits(2):
+		return step("今日达标" if s.paid else "准备休息","确认今晚的账单和健康变化，19 点前睡觉恢复更多。","sleep","查看睡前结算")
+	return step("自由安排","留点时间休息，也可以去街区找机会，积攒晋升所需的能力。","today","看看今日机会")
 
 func advance(real_seconds:float):
 	if s.hour<22 and not s.result and s.pending<0 and not s.pilot.shift:
@@ -159,7 +225,12 @@ func action(id:String) -> Array:
 		"batch": a[1]=4 if s.level<4 else 3
 	if id in ["regular","quiz"] and s.level<2: a[1]=3
 	if id=="regular" and resolving_fish: a=[DEVELOPMENT_NAME,2,0,-5,15,1,0,8]
-	if id in WORK and hunger()<20: a[3]-=9
+	if id=="break":
+		a[0]="休息片刻"
+		a[4]=15
+	if id in WORK:
+		var modifier=food_energy() if not resolving_fish else (-9 if hunger()<20 else 0)
+		a[3]=mini(-1,a[3]+modifier)
 	return a
 
 func perform(id:String,choice:int=-1):
@@ -242,7 +313,19 @@ func trade(_count:int,_price:int) -> bool:
 	return false
 
 func now_minute() -> int: return s.hour*60+int(s.minute)
-func hunger() -> int: return clampi(s.pilot.base-floori((now_minute()-480)/FOOD_RATE),0,100)
+func hunger_at(minute:int) -> int: return clampi(s.pilot.base-floori((minute-480)/FOOD_RATE),0,100)
+func hunger() -> int: return hunger_at(now_minute())
+func food_energy() -> int: return 4 if hunger()>=65 else (-9 if hunger()<20 else 0)
+func morale_bonus() -> int: return 4 if s.mood>=75 else (-3 if s.mood<35 else 0)
+func order_count(minutes:int) -> int:
+	return clampi(int(minutes/60.0)+1,3,5)+int(s.energy<30)
+
+func condition_summary() -> String:
+	var mood="干劲足" if s.mood>=75 else ("心情低落" if s.mood<35 else "心情平稳")
+	var energy="疲劳，多做 1 单" if s.energy<30 else "体力正常"
+	var food="吃饱省 4 体力" if hunger()>=65 else ("空腹，先用餐" if not hunger() else ("饥饿多耗 9 体力" if hunger()<20 else "饱腹正常"))
+	return "%s，工单绩效 %+d   ·   %s   ·   %s"%[mood,morale_bonus(),energy,food]
+
 func add_food(amount:int,health:int,cost:int):
 	var p=s.pilot
 	p.base=mini(100,hunger()+amount)+floori((now_minute()-480)/FOOD_RATE)
@@ -272,7 +355,8 @@ func eat(i:int) -> bool:
 	s.mood=mini(100,s.mood+a[4])
 	if i<4: add_food(a[2],a[5],a[1])
 	else: s.pilot.health=mini(100,s.pilot.health+a[5])
-	note=a[0]+"   -%d 元    饱腹 %d    健康 %d"%[a[1],hunger(),s.pilot.health]
+	note=a[0]+"   -%d 元    饱腹 %d    体力 %d    心情 %d"%[a[1],hunger(),s.energy,s.mood]
+	if i==4: note="看诊 -%d 元   健康 %d"%[a[1],s.pilot.health]
 	log_item(note)
 	return true
 
@@ -431,23 +515,23 @@ func begin_shift(key:String,choice:int=-1,count:int=0,price:int=0) -> bool:
 		lane=2
 		hours=3
 		label="夜市小吃摊"
-		if s.hour<17:
-			s.hour=17
-			s.minute=0.0
 	else: return false
 	s.pilot.work_no+=1
 	s.pilot.shift={"key":key,"name":label,"lane":lane,"choice":choice,"count":count,"price":price,
 		"duration":hours*60,"elapsed":0.0,"round":0,"order":[],"pick":0,"good":0,"bad":0,
-		"speed":s.speed,"paid":s.paid,"start_xp":s.xp,"start_cash":s.money,
+		"tickets":order_count(hours*60),"speed":1,"paid":s.paid,"start_xp":s.xp,"start_cash":s.money,
 		"start_due":accrued(),"start_completed":s.completed}
 	new_ticket()
 	return true
 
+func shift_start() -> int:
+	return maxi(17*60,now_minute()) if s.pilot.shift.get("key")=="trade" else now_minute()
+
 func shift_clock() -> String:
-	var at=now_minute()+int(s.pilot.shift.elapsed)
+	var at=shift_start()+int(s.pilot.shift.elapsed)
 	return "%02d:%02d"%[int(at/60.0),at%60]
 
-func ticket_count() -> int: return int(s.pilot.shift.duration/15.0)
+func ticket_count() -> int: return s.pilot.shift.tickets
 func new_ticket():
 	var a=s.pilot.shift
 	var rng=RandomNumberGenerator.new()
@@ -469,7 +553,6 @@ func dish_index() -> int:
 
 func exercise() -> String:
 	var a=s.pilot.shift
-	if a.lane==0 and a.round%2: return "debug"
 	if a.lane==2 and a.round%2: return "change"
 	return "sequence"
 
@@ -482,76 +565,79 @@ func anomaly() -> int:
 
 func hit_piece(i:int) -> bool:
 	var a=s.pilot.shift
-	if not a or fishing() or a.speed==0 or i not in range(5) or a.pick>=a.order.size(): return false
-	if exercise()!="sequence":
-		if i!=anomaly():
-			a.bad+=1
-			a.pick=a.order.size()+1
-			return false
-		a.pick=a.order.size()
-		a.good+=1
-		return true
-	if i!=a.order[a.pick]:
-		a.pick=0
+	if not a or fishing() or not a.speed or i not in range(5): return false
+	var change=exercise()=="change"
+	var expected=anomaly() if change else a.order[a.pick]
+	if i!=expected:
 		a.bad+=1
 		return false
 	a.pick+=1
-	if a.pick==a.order.size(): a.good+=1
+	if not change and a.pick<a.order.size(): return true
+	a.good+=1
+	a.round=a.good
+	a.elapsed=float(a.duration)*a.good/a.tickets
+	if a.good==a.tickets: commit_shift()
+	else: new_ticket()
 	return true
 
-func work_tick(dt:float) -> bool:
+func abandon_shift():
+	if s.pilot.shift and not fishing(): s.pilot.shift={}
+
+func career_shift() -> bool:
+	return s.pilot.shift.key in ["regular","quiz","batch","team","pitch"]
+
+# Short orders keep the original maximum payout for each job length.
+func order_equivalent(good:int) -> int:
 	var a=s.pilot.shift
-	if not a or fishing() or not a.speed or dt<=0: return false
-	a.elapsed+=dt*a.speed*60.0/SECONDS_PER_HOUR
-	if a.elapsed>=a.duration:
-		commit_shift()
-		return true
-	var t=int(a.elapsed/15.0)
-	if t!=a.round:
-		a.round=t
-		new_ticket()
-	return false
+	return roundi(a.duration/15.0*good/a.tickets)
+
+func order_reward(good:int) -> int:
+	var a=s.pilot.shift
+	if career_shift():
+		var cap=mini(14,int(a.duration/15.0)*2)
+		return maxi(0,roundi(float(cap)*good/a.tickets)+morale_bonus())
+	return mini(36,order_equivalent(good)*3)
 
 var receipt={}
 func commit_shift():
 	var a=s.pilot.shift
-	if not a or fishing() or a.elapsed<a.duration: return
+	if not a or fishing() or a.good<2: return
 	var total=ticket_count()
+	var career=career_shift()
+	var served=order_equivalent(a.good)
+	var reward=order_reward(a.good)
+	var mood_bonus=morale_bonus() if career else 0
+	var before=[s.energy,s.mood,hunger(),s.done]
 	var returned=escrow() if a.key=="finish" else 0
 	s.pilot.shift={}
 	notice=""
-	var missed=a.key=="regular" and a.good<2
-	if missed:
-		s.hour+=2
-		s.energy=maxi(0,s.energy-10)
-		s.mood=maxi(0,s.mood-3)
-		note="本班少于 2 单，未交付，不计出勤。"
-		log_item(note)
-	elif a.key in WORK:
+	if a.key in WORK:
 		perform(a.key,a.choice)
 	elif a.key in GIGS:
 		life_action(a.key)
 	elif a.key=="late": decide("late",0)
-	elif a.key=="trade": sell_batch(a.count,a.price,a.good)
+	elif a.key=="trade": sell_batch(a.count,a.price,served)
 	var bonus=0
 	var extra_xp=0
-	if a.key in ["regular","quiz","batch","team","pitch"]:
-		extra_xp=mini(14,a.good*2)
+	if career:
+		extra_xp=reward
 		s.xp+=extra_xp
 		if a.good>=ceili(total*0.75):
 			learn("coding",3)
 			s.skill+=1
 	elif a.key!="trade":
-		bonus=mini(36,a.good*3)
+		bonus=reward
 		cash(bonus)
 	var net=s.money-a.start_cash
 	if a.key in ["rush","consult","finish","side","freelance","late","trade"]: s.pilot.today_extra+=net-returned-(s.bonus if s.completed>a.start_completed else 0)
 	var line="本班绩效 +%d    ·    今日交付 %d / %d"%[s.xp-a.start_xp,s.done,target()]
-	if missed or a.key=="trade": line=note
+	if a.key=="trade": line=note
 	elif a.key=="quiz": line=note+"   ·   "+report
 	elif notice: line=notice
+	elif a.key=="pitch": line="汇报已完成，绩效计入晋升，不占今日外快。"
 	elif a.key in GIGS+["side","freelance","late"]: line="已含操作奖励 %d 元，外快直接进现金。"%bonus
 	receipt={"title":a.name,"line":line,"total":total,"good":a.good,"net":net,
-		"due":accrued()-a.start_due,"xp":s.xp-a.start_xp,"bonus":bonus}
+		"due":accrued()-a.start_due,"xp":s.xp-a.start_xp,"bonus":bonus,"morale":mood_bonus,
+		"energy":s.energy-before[0],"mood":s.mood-before[1],"food":hunger()-before[2],"units":s.done-before[3]}
 	log_item("当班完成 %d/%d · 额外绩效 %+d，奖励 %+d 元"%[a.good,total,extra_xp,bonus])
 	check_end()

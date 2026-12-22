@@ -8,7 +8,9 @@ func panels():
 			txt("到达送货点，限时还剩 %d 分钟。全部签收后到账 %d 元。"%[d.end-run.now_minute(),d.pay],768,top+50,24,INK,1,720)
 			duo("close","稍后再送","dropoff","交给顾客",top+133)
 		"pilot_help": pilot_guide()
+		"agenda": agenda_panel()
 		"shift": shift_panel()
+		"shift_pause": shift_pause_panel()
 		"payout": payout_panel()
 		"food": food_panel()
 		"bike": bike_panel()
@@ -155,7 +157,8 @@ func panels():
 			if run.overdue(): tip="尚欠 %d 元，第 %d 天结束前补齐。"%[run.overdue(),s.deadline_cash]
 			txt(tip,768,top+128,24,RED if run.overdue() else GREEN,1,733)
 			txt(s.day_log+("    健康 %+d    饱腹 %d"%[s.pilot.last_health,run.hunger()] if pilot() else ""),768,top+183,23,INK,1,735)
-			duo("close","开始新的一天","today","今日机会 · "+run.city_name(),top+244)
+			if pilot(): duo("close","自由活动","mission","查看今日任务   J",top+244)
+			else: duo("close","开始新的一天","today","今日机会 · "+run.city_name(),top+244)
 		_: auxiliary()
 
 func auxiliary():

@@ -8,6 +8,12 @@ func shot(title):
 	await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("res://dev/"+title+".png")
+func finish_orders():
+	while game.s.pilot.shift:
+		var a=game.s.pilot.shift
+		if game.run.exercise()=="change": game.run.hit_piece(game.run.anomaly())
+		else: game.run.hit_piece(a.order[a.pick])
+	game.show_panel("payout")
 func start():
 	game=load("res://main.tscn").instantiate()
 	root.add_child(game)
@@ -17,6 +23,8 @@ func start():
 	game.activate("pilot")
 	await shot("y_menu")
 	game.activate("pilot_quick")
+	await shot("y_agenda")
+	game.activate("close")
 	game.toast_time=0
 	game.s.speed=0
 	await shot("y_start")
@@ -33,23 +41,21 @@ func start():
 	game.activate("punch")
 	await shot("y_work")
 	game.activate("do_regular")
-	game.s.pilot.shift.speed=1
 	for id in game.s.pilot.shift.order: game.run.hit_piece(id)
-	game.run.work_tick(11.25)
-	await shot("y_debug")
-	game.run.hit_piece(game.run.anomaly())
-	game.run.work_tick(11.25)
+	await shot("y_order2")
 	game.run.hit_piece(game.s.pilot.shift.order[0])
 	await shot("y_desk")
-	game.update_shift(145)
+	game.activate("shift_pause")
+	await shot("y_exit")
+	game.activate("shift_resume")
+	finish_orders()
 	await shot("y_pay")
 	game.activate("next")
 	game.s.pilot.base=88
 	game.at_stop(1)
 	game.activate("do_side")
-	game.s.pilot.shift.speed=1
 	await shot("y_cafe")
-	game.update_shift(155)
+	finish_orders()
 	game.activate("next")
 	if game.s.pending>=0: game.activate("choice1")
 	game.activate("sleep")
@@ -60,11 +66,10 @@ func start():
 	game.s.pilot.base=88
 	await shot("y_stall")
 	game.activate("trade")
-	game.s.pilot.shift.speed=1
 	await shot("y_serve")
-	game.run.work_tick(11.25)
+	for id in game.s.pilot.shift.order: game.run.hit_piece(id)
 	await shot("y_change")
-	game.update_shift(170)
+	finish_orders()
 	game.activate("next")
 	game.activate("settle")
 	game.activate("next")

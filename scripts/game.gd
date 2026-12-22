@@ -147,7 +147,9 @@ func required_panel():
 		fish_keys=0
 		show_panel("fish_pause")
 		fish_music()
-	elif pilot() and s.pilot.shift: show_panel("shift")
+	elif pilot() and s.pilot.shift:
+		piece_flash=0
+		show_panel("shift" if s.pilot.shift.speed else "shift_pause")
 	elif s.result!="": show_panel("ending")
 	elif s.unread: show_panel("month")
 	elif s.pending>=0: show_panel("event")
@@ -745,8 +747,7 @@ func start_pilot(fresh:bool):
 	dirty=false
 	persist()
 	required_panel()
-	if fresh:
-		notify_user("第一天 · 按 M 去云帆科技，11 点前打卡。L 用餐。")
+	if fresh: show_panel("agenda")
 
 func leave_pilot():
 	if not pilot_old: return
@@ -776,13 +777,27 @@ func leave_pilot():
 
 func launch_shift(key:String,choice:int=-1):
 	if run.begin_shift(key,choice,stock,price):
-		shift_save=0
+		shown_order=-1
 		piece_flash=0
 		persist()
 		show_panel("shift")
 	else:
 		required_panel()
 		notify_user("当前无法开始，检查时间、体力和饱腹。")
+
+func follow_step():
+	var id=run.next_step().id
+	match id:
+		"commute": open_map(City.FIRM)
+		"work","meeting":
+			if s.zone!="office": open_map(City.FIRM)
+			else:
+				show_panel("")
+				walk_to(0 if id=="work" else 1)
+		"late":
+			conversation="late"
+			show_panel("talk")
+		_: activate(id)
 
 func pilot_action(id:String) -> bool:
 	match id:
@@ -814,15 +829,15 @@ func pilot_action(id:String) -> bool:
 			else: return false
 		_:
 			if not pilot(): return false
-			if panel=="shift":
-				if id.begins_with("pace"):
-					s.pilot.shift.speed=int(id.right(1))
-					persist()
-				elif id.begins_with("piece"):
-					piece_right=run.hit_piece(int(id.right(1)))
-					piece_flash=0.54
-					if not piece_right: play("bad")
-					elif s.pilot.shift.pick==s.pilot.shift.order.size(): play("bonus")
+			if panel in ["shift","shift_pause"]:
+				shift_input(id)
+				return true
+			if id=="mission" and panel in ["","morning","payout","work"]:
+				if s.pending>=0 or s.unread or s.result or s.hour>=22: required_panel()
+				else: show_panel("agenda")
+				return true
+			if id=="follow_step" and panel=="agenda":
+				follow_step()
 				return true
 			if id.begins_with("eat_"):
 				if run.eat(int(id.right(1))):
@@ -832,7 +847,7 @@ func pilot_action(id:String) -> bool:
 					notify_user(run.note)
 				return true
 			match id:
-				"food","bike": show_panel(id)
+				"food","bike","agenda": show_panel(id)
 				"help": show_panel("pilot_help")
 				"buy_bike":
 					if run.buy_bike():
@@ -863,16 +878,34 @@ func pilot_action(id:String) -> bool:
 				_: return false
 	return true
 
-func update_shift(delta:float):
-	piece_flash=maxf(0,piece_flash-delta)
-	shift_save+=delta
-	if run.work_tick(delta):
+func shift_input(id:String):
+	var a=s.pilot.shift
+	if id in ["shift_pause","shift_resume","close"]:
+		a.speed=int(panel=="shift_pause")
+		show_panel("shift" if a.speed else "shift_pause")
 		persist()
-		play("bonus")
-		show_panel("payout")
-	elif shift_save>=4.0 and s.pilot.shift.speed:
-		shift_save=0
+		return
+	if id=="shift_abandon" and panel=="shift_pause":
+		run.abandon_shift()
 		persist()
+		required_panel()
+		notify_user("已放弃本班，未消耗时间、体力和现金。")
+		return
+	if id=="shift_finish" and a.good>=2:
+		run.commit_shift()
+	elif panel=="shift" and id.begins_with("piece"):
+		# Ignore buffered clicks for a board that has already been replaced.
+		if shown_order!=a.round: return
+		var previous=a.good
+		piece_right=run.hit_piece(int(id.right(1)))
+		piece_flash=.75
+		if not piece_right: play("bad")
+		if a.good==previous: return
+		hits.clear()
+	else: return
+	play("bonus")
+	persist()
+	if not s.pilot.shift: show_panel("payout")
 
 func fish_music():
 	var active=panel.begins_with("fish")
@@ -1185,9 +1218,22 @@ func _input(event):
 		if field.has_focus():
 			if k==KEY_ESCAPE: field.release_focus()
 			return
+		if pilot() and panel in ["work","agenda"] and k==KEY_L:
+			activate("food")
+			return
+		if pilot() and panel=="work" and k==KEY_J:
+			activate("mission")
+			return
+		if pilot() and panel=="agenda" and k in [KEY_ENTER,KEY_J] and focus<0:
+			activate("follow_step")
+			return
 		if panel=="shift" and k!=KEY_F11:
 			if k>=KEY_1 and k<=KEY_5: activate("piece"+str(k-KEY_1))
-			elif k in [KEY_SPACE,KEY_ESCAPE,KEY_0]: activate("pace0" if s.pilot.shift.speed else "pace1")
+			elif k in [KEY_SPACE,KEY_ESCAPE,KEY_0]: activate("shift_pause")
+			elif k==KEY_ENTER and s.pilot.shift.good>=2: activate("shift_finish")
+			return
+		if panel=="shift_pause" and k in [KEY_ESCAPE,KEY_SPACE,KEY_0]:
+			activate("shift_resume")
 			return
 		if panel=="bus":
 			if k in [KEY_ESCAPE,KEY_ENTER,KEY_SPACE,KEY_E]: activate("arrive")
@@ -1256,7 +1302,7 @@ func _process(delta):
 	last_points=s.points if started else -1
 	reward_time=maxf(0,reward_time-delta)
 	if panel=="fish": update_fish(delta)
-	elif panel=="shift": update_shift(delta)
+	elif panel=="shift": piece_flash=maxf(0,piece_flash-delta)
 	elif panel=="bus":
 		bus_clock+=delta
 		if bus_clock>=1.2: at_stop(destination)
