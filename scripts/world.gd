@@ -1,5 +1,8 @@
 extends "res://scripts/street.gd"
 
+const Room=preload("res://scripts/data/store_room.gd")
+const Retail=preload("res://scripts/data/retail.gd")
+var shop_path=[]
 const ActorSpace=preload("res://scripts/actor_space.gd")
 const STUDIO=preload("res://assets/studio.png")
 const BACKGROUNDS={"office":preload("res://assets/office.png"),"home":preload("res://assets/home.png")}
@@ -21,6 +24,11 @@ func spots() -> Array:
 func allowed(p:Vector2) -> Vector2:
 	return run.crowd.constrain(p)
 func path_to(point:Vector2,spot=-1):
+	if s.zone=="store":
+		shop_path=Room.route(s.pos,point)
+		auto_walk=not shop_path.is_empty()
+		dest=spot
+		return
 	if City.street(s):
 		street_target(City.district(s),point.x+street_camera())
 		return
@@ -28,10 +36,14 @@ func path_to(point:Vector2,spot=-1):
 	target_pos=point.clamp(ActorSpace.ROOM_MIN,ActorSpace.ROOM_MAX)
 	dest=spot
 func walk_to(i:int):
+	if s.zone=="store":
+		if i in Room.FRONT or i in Room.rear(s) or i==Room.EXIT: path_to(Room.spot(s,i),i)
+		return
 	if i<0 or i>=spots().size(): return
 	if City.street(s): walk_street(spots()[i])
 	else: path_to(spots()[i][3],i)
 func nearby():
+	if s.zone=="store": return Room.nearby(s)
 	if City.street(s): return street_near()
 	var best=97.0
 	var result=-1
@@ -50,7 +62,31 @@ func tick(dt):
 		return
 	indoor_tick(dt,axis,Input.is_key_pressed(KEY_SHIFT))
 
+func store_tick(dt:float,axis:Vector2,running:bool):
+	run.advance(dt)
+	var old=s.pos
+	if not axis.is_zero_approx():
+		auto_walk=false
+		var slices=maxi(1,ceili(dt*60))
+		for j in slices: s.pos=Room.slide(s.pos,axis.normalized()*(530 if running else 335)*dt/slices)
+	elif auto_walk and shop_path:
+		s.pos=s.pos.move_toward(shop_path[0],615*dt)
+		if s.pos.is_equal_approx(shop_path[0]):
+			shop_path.pop_front()
+			if not shop_path:
+				auto_walk=false
+				arrived=dest
+	walking=not old.is_equal_approx(s.pos)
+	if walking:
+		walk_clock+=dt
+		if old.x!=s.pos.x: facing_left=s.pos.x<old.x
+		facing_up=s.pos.y<old.y
+	elif panel=="": facing_up=false
+
 func indoor_tick(dt:float,axis:Vector2,running:bool):
+	if s.zone=="store":
+		store_tick(dt,axis,running)
+		return
 	run.advance(dt)
 	if not axis.is_zero_approx(): auto_walk=false
 	run.sync_staff()
@@ -134,8 +170,8 @@ func panorama():
 	street_art(i,Rect2(-scroll,City.TOP[i],width,width/3.0))
 	street_effects(i,scroll)
 	if pilot():
-		shopfront(City.STORE+i,scroll)
-		if i==City.STOPS[City.CLINIC][2]: shopfront(City.CLINIC,scroll)
+		for stop in City.locations(s,i):
+			if stop>=City.STORE: shopfront(stop,scroll)
 	bus_stop(i,scroll)
 	var near=street_near()
 	for j in 4:

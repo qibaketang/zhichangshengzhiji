@@ -1,11 +1,19 @@
 # 都市职场逆袭记
 
-Godot 4.7.2 纯 GDScript 单机经营游戏，当前版本 0.11.0。用 Godot 打开 [project.godot](project.godot) 后按 F5。从负债失业开始，在晴湾市面试、打卡、领到第一份月薪，逐步还清欠款，挑战行业传奇或合伙人。操作和经济规则见 [试玩说明](docs/试玩说明.txt)。
+Godot 4.7.2 纯 GDScript 单机经营游戏，当前版本 0.12.0。用 Godot 打开 [project.godot](project.godot) 后按 F5。从负债失业开始，在晴湾市面试、打卡、领到第一份月薪，逐步还清欠款，挑战行业传奇或合伙人。操作和经济规则见 [试玩说明](docs/试玩说明.txt)。
+
+## v0.12.0 云帆试点 · 进店购物
+
+![梧桐便利店实机画面](docs/retail/9.png)
+
+- 从家门口向右走，到梧桐便利店。上班时也能去[云帆科技旁的便利店](docs/retail/10_street.png)。[海湾超市](docs/retail/11.png)比便利店多十种商品，有单独的[生鲜区](docs/retail/fruit.png)。
+- 用 WASD 移动，靠近[货架](docs/retail/shelf.png)按 **E** 选购，或者直接点击货架。进店按 **B** 查看购物篮，找[店员](docs/retail/till.png)确认付款，拿到[小票](docs/retail/receipt.png)。按 **I** 从[背包](docs/retail/bag.png)取用已付费的商品。
+- 购物篮与背包分别限 12 件。未结账离店会确认是否放回商品。旧试点存档会自动补上空背包。
 
 ## v0.11.0 街区出行与生活服务
 
 - **出行**　按 **M** 打开[地图](docs/streets/transit.png)，步行去目的地或本街公交站。到[站牌](docs/streets/station.png)选下车站，每跨一站 2 元、6 分钟。下车停在目标街区的站牌旁。
-- **云帆试点**　每条街都有[便利店](docs/yunfan/store.png)，到店选餐。现金不足 8 元，每天可领一次[街坊爱心餐](docs/yunfan/aid.png)。在公司茶水间休息，到滨海公园[社区门诊](docs/yunfan/clinic.png)看诊。
+- **云帆试点**　到[便利店](docs/yunfan/store.png)购物。现金不足 8 元且背包里没有能充饥的食品时，每天可在收银台领一次[街坊爱心餐](docs/yunfan/aid.png)。在公司茶水间休息，到滨海公园[社区门诊](docs/yunfan/clinic.png)看诊。
 - **任务和人物**　左上角同一张卡显示体力、心情、饱腹和健康。[今日任务](docs/yunfan/agenda.png)只保留当前建议，关掉就能自由行动。[周末现金告急时](docs/yunfan/lowgoal.png)可先查看周转方案，选好再确认。
 
 ## v0.10.0 云帆科技 · 今日任务与快速工单
@@ -142,19 +150,21 @@ $godot = 'D:\software\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_co
 & $godot --headless --path . --script res://tests/actor_space.gd
 & $godot --headless --path . --script res://tests/office.gd
 & $godot --headless --path . --script res://tests/yunfan.gd
+& $godot --headless --path . --script res://tests/retail.gd
 & $godot --headless --path . --script res://tests/fishing.gd
 python tests/gdd_tables.py
 & $godot --path . --script res://tests/input.gd
 & $godot --path . --resolution 1536x864 --script res://tests/screens.gd
 & $godot --path . --resolution 1280x720 --script res://tests/yunfan_screens.gd
+& $godot --path . --resolution 1280x720 --script res://tests/store_screens.gd
 & $godot --path . --resolution 1280x720 --script res://tests/fishing_screens.gd
 & $godot --path . --max-fps 60 --script res://tests/fishing_play.gd
 & .\tools\build_windows.ps1 -Godot $godot
 ```
 
-规则测试覆盖三家公司的研发双线及原有设计和金融岗位，每条路线跑 21 个种子，共 168 局。[生活与现金流测试](tests/life.gd) 使用四种策略各跑 24 个开局，另测夜市价格范围、逾期、大单违约、旧档过渡、六个月收支及合伙人后继续经营。另验算 768 个联调棋盘，覆盖通关、辞退与再就业、首次逾期到破产、救急还款、周末、跨周项目、重复发薪、存档回读及备份恢复。[街道测试](tests/streets.gd) 遍历标准旅程九个地点和四个公交站间的路线，检查转场、车费、时钟、暂停、读档及试点商店和门诊的位置限制。[角色移动测试](tests/actor_space.gd)覆盖自主走动、迎面停让、持续接触、斜向绕行、点击目标、不同帧率下的移动、上下班和旧档恢复。[职场测试](tests/office.gd)覆盖九名同事、分支后果、保证金、项目互斥及四条交租路线。[试点测试](tests/yunfan.gd)单独检查 72 个首周开局、班次恢复及两套存档隔离。[功能开发规则测试](tests/fishing.gd)检查四种操作策略各 1,000 局的通关率与时长、10,000 次回头分布、判定边界、离焦暂停和工资结算。[实时测试](tests/fishing_play.gd)需要桌面图形和音频输出，自动交替按鼠标和空格跑一局，检查不同状态的音效、动态伴奏及 Godot 总线峰值。输入测试在引擎视口派发鼠标和键盘事件。截图测试向 dev 目录写入各界面 PNG。测试使用独立临时存档或禁用存档，不接触玩家存档。
+规则测试覆盖三家公司的研发双线及原有设计和金融岗位，每条路线跑 21 个种子，共 168 局。[生活与现金流测试](tests/life.gd) 使用四种策略各跑 24 个开局，另测夜市价格范围、逾期、大单违约、旧档过渡、六个月收支及合伙人后继续经营。另验算 768 个联调棋盘，覆盖通关、辞退与再就业、首次逾期到破产、救急还款、周末、跨周项目、重复发薪、存档回读及备份恢复。[街道测试](tests/streets.gd) 遍历标准旅程九个地点和四个公交站间的路线，检查转场、车费、时钟、暂停、读档及试点商店和门诊的位置限制。[角色移动测试](tests/actor_space.gd)覆盖自主走动、迎面停让、持续接触、斜向绕行、点击目标、不同帧率下的移动、上下班和旧档恢复。[职场测试](tests/office.gd)覆盖九名同事、分支后果、保证金、项目互斥及四条交租路线。[试点测试](tests/yunfan.gd)单独检查 72 个首周开局、班次恢复及两套存档隔离。[商店测试](tests/retail.gd)覆盖三家店的货架寻路、商品使用、付款、容量、未付款离店和存档恢复。[功能开发规则测试](tests/fishing.gd)检查四种操作策略各 1,000 局的通关率与时长、10,000 次回头分布、判定边界、离焦暂停和工资结算。[实时测试](tests/fishing_play.gd)需要桌面图形和音频输出，自动交替按鼠标和空格跑一局，检查不同状态的音效、动态伴奏及 Godot 总线峰值。输入测试在引擎视口派发鼠标和键盘事件。截图测试向 dev 目录写入各界面 PNG。测试使用独立临时存档或禁用存档，不接触玩家存档。
 
-仅最后一步导出需要 Windows 模板。将 Godot 4.7.2 官方模板包中的 `windows_release_x86_64.exe` 放入 `dev/`，或安装对应版本的标准导出模板后清空预设里的自定义模板路径。构建脚本导入资源、运行规则测试并生成 `release/v0.11.0/都市职场逆袭记.exe` 和含许可文本与说明的 Windows 压缩包。仓库不包含导出模板、可执行程序或压缩包。
+仅最后一步导出需要 Windows 模板。将 Godot 4.7.2 官方模板包中的 `windows_release_x86_64.exe` 放入 `dev/`，或安装对应版本的标准导出模板后清空预设里的自定义模板路径。构建脚本导入资源、运行规则测试并生成 `release/v0.12.0/都市职场逆袭记.exe` 和含许可文本与说明的 Windows 压缩包。仓库不包含导出模板、可执行程序或压缩包。
 
 ## 当前边界
 

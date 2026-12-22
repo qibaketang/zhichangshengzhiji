@@ -42,6 +42,7 @@ func _ready():
 	for key in ["coast","select","bonus","rest","bad"]:
 		var path="res://assets/"+key+".wav"
 		if ResourceLoader.exists(path): tunes[key]=load(path)
+	tunes.merge(preload("res://scripts/store_audio.gd").effects())
 	if tunes.has("coast"):
 		bgm.stream=tunes.coast
 		bgm.stream.loop_mode=AudioStreamWAV.LOOP_FORWARD
@@ -170,7 +171,7 @@ func open_map(stop:int=-1,signed:bool=false):
 	signed_route=signed
 	if stop<0:
 		if pilot() and s.pilot.courier: stop=run.delivery_stop()
-		elif pilot() and run.hunger()<20: stop=City.nearest_store(s)
+		elif pilot() and run.hunger()<20 and Retail.snack(run)<0: stop=City.nearest_store(s)
 		elif s.firm>=0 and run.due() and s.zone!="office": stop=City.FIRM+s.firm
 		else: stop=City.MARKET if s.zone!="harbor" else City.HOME
 	destination=stop
@@ -234,6 +235,19 @@ func finish_bus():
 	notify_user("已到"+City.NAMES[ride_to]+"站")
 
 func enter_place(i):
+	if s.zone=="store":
+		if Room.nearby(s)!=i: return
+		stock_page=0
+		flash_until=0
+		match i:
+			Room.EXIT:
+				if s.retail.basket: show_panel("leave_shop")
+				else: exit_retail()
+			Room.TILL: show_panel("till")
+			_:
+				shelf=i
+				show_panel("shelf")
+		return
 	if i==STATION_ID and City.at_station(s):
 		show_panel("station")
 		return
@@ -247,7 +261,11 @@ func enter_place(i):
 			show_panel("handoff")
 			return
 		if pilot() and stop>=City.STORE:
-			if City.at_place(s,stop): show_panel("clinic" if stop==City.CLINIC else "grocery")
+			if stop==City.CLINIC:
+				if City.at_place(s,stop): show_panel("clinic")
+			elif run.enter_store(stop):
+				visit("store",s.pos)
+				play("door")
 			return
 		match stop:
 			City.HOME:
@@ -870,7 +888,7 @@ func pilot_action(id:String) -> bool:
 				return true
 			if id.begins_with("eat_"):
 				var item=id.substr(4).to_int()
-				if panel==("clinic" if item==4 else "grocery") and run.eat(item):
+				if panel==("clinic" if item==4 else "till") and run.eat(item):
 					persist()
 					play("rest")
 					required_panel()
@@ -1139,9 +1157,91 @@ func update_fish(dt:float):
 		shift_save=0.0
 		persist()
 
+func exit_retail():
+	run.leave_store()
+	visit(s.zone,s.pos)
+	play("door")
+
+func retail_action(id:String) -> bool:
+	if not pilot(): return false
+	var inside=s.zone=="store"
+	if id=="bag" and panel!="groceries":
+		stock_page=0
+		show_panel("groceries")
+		return true
+	if panel in ["groceries","basket","till"]:
+		if id in ["stock_prev","stock_next"]:
+			stock_page+=1 if id=="stock_next" else -1
+			hits.clear()
+			focus=-1
+			return true
+	if panel=="groceries" and id.begins_with("discard_"):
+		discard_id=id.substr(8).to_int()
+		if s.retail.bag.has(discard_id): show_panel("discard_item")
+		return true
+	if panel=="discard_item" and id in ["discard_one","keep_item","close"]:
+		if id=="discard_one" and s.retail.bag.has(discard_id):
+			Retail.remove_one(s.retail.bag,discard_id)
+			persist()
+		show_panel("groceries")
+		return true
+	if panel=="groceries" and id.begins_with("consume_"):
+		var item=id.substr(8).to_int()
+		if Retail.use_item(run,item):
+			persist()
+			play("rest")
+			required_panel()
+			notify_user(run.note)
+		return true
+	if not inside: return false
+	if id=="shop_speed":
+		s.speed=[1,2,4,0][[0,1,2,4].find(s.speed)]
+		persist()
+		return true
+	if id=="basket" and panel=="":
+		stock_page=0
+		show_panel("basket")
+		return true
+	if id=="to_till" and panel in ["basket","shelf","leave_shop"]:
+		show_panel("")
+		walk_to(Room.TILL)
+		return true
+	if id=="put_back" and panel=="leave_shop":
+		exit_retail()
+		return true
+	if id.begins_with("pick_") and panel=="shelf":
+		var item=id.substr(5).to_int()
+		if Retail.pick(s,item):
+			shopping_flash=Retail.ITEMS[item][0]+"   +1    已放入购物篮"
+			play("scan")
+			persist()
+		else:
+			shopping_flash="购物篮满了，先去结账吧"
+			play("bad")
+		flash_until=clock+1.3
+		return true
+	if id.begins_with("less_") and panel in ["basket","shelf","till"]:
+		var item=id.substr(5).to_int()
+		if s.retail.basket.has(item):
+			Retail.remove_one(s.retail.basket,item)
+			flash_until=0
+			focus=-1
+			hits.clear()
+			persist()
+		return true
+	if id=="store_pay" and panel=="till":
+		receipt_items=s.retail.basket.duplicate()
+		register_total=Retail.total(s)
+		if Retail.checkout(run):
+			show_panel("shop_paid")
+			persist()
+			play("paid")
+		return true
+	return false
+
 func activate(id:String):
 	play()
-	if fish_action(id): return
+	if fish_action(id) or retail_action(id): return
 	if pilot_action(id) or front_action(id) or office_action(id) or career_action(id) or life_click(id) or handle_app(id): return
 	if id.begins_with("go") and id.length()==3:
 		show_panel("")
@@ -1242,14 +1342,33 @@ func _input(event):
 			if hits[i][1].has_point(pointer):
 				activate(hits[i][0])
 				return
-		if not panel and pointer.y>=437: path_to(pointer)
+		if not panel and pointer.y>=(337 if s.zone=="store" else 437): path_to(pointer)
 	elif event is InputEventKey and event.pressed and not event.echo:
 		var k=event.keycode
 		if field.has_focus():
 			if k==KEY_ESCAPE: field.release_focus()
 			return
+		if s.zone=="store" and panel=="" and k!=KEY_F11:
+			match k:
+				KEY_ESCAPE:
+					if auto_walk: show_panel("")
+					else: walk_to(Room.EXIT)
+				KEY_E,KEY_ENTER,KEY_SPACE: activate("interact")
+				KEY_B: activate("basket")
+				KEY_I: activate("bag")
+				KEY_0: activate("speed0" if s.speed else "speed1")
+				KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7:
+					walk_to(k-KEY_1)
+			return
+		if panel=="groceries" and k==KEY_I:
+			activate("close")
+			return
+		if panel=="shelf" and k in [KEY_1,KEY_2,KEY_3,KEY_4,KEY_5]:
+			var items=Retail.goods(s,shelf)
+			if k-KEY_1<items.size(): activate("pick_"+str(items[k-KEY_1]))
+			return
 		if pilot() and panel=="agenda" and k==KEY_M:
-			open_map(City.nearest_store(s) if run.hunger()<20 else -1)
+			open_map(City.nearest_store(s) if run.hunger()<20 and Retail.snack(run)<0 else -1)
 			return
 		if pilot() and panel=="agenda" and k==KEY_J:
 			activate("close")
@@ -1291,6 +1410,7 @@ func _input(event):
 					else: notify_user("进公司后按 F 查看部门动态")
 				KEY_P: activate("project")
 				KEY_C: activate("profile")
+				KEY_I: activate("bag")
 				KEY_K: activate("skills")
 				KEY_R: activate("roadmap")
 				KEY_B: activate("bank")
@@ -1384,8 +1504,12 @@ func _draw():
 	if panel in ["title","story","creator"] or (panel=="restart" and prev_panel=="title"):
 		draw_front()
 		return
-	scenery()
-	hud()
+	if s.zone=="store":
+		draw_shop()
+		shop_hud()
+	else:
+		scenery()
+		hud()
 	toast_draw()
 	if panel: panels()
 	if fade>0: fill(0,0,1536,864,Color(0.09,0.08,0.2,fade*2.5))

@@ -89,7 +89,9 @@ func agenda_panel():
 	rule(top+376)
 	var hint=""
 	if run.hunger()<20:
-		hint=run.supply_hint()+"   ·   按 M 查看位置" if goal.id!="supply" else "工位的打卡和交付进度会保留。"
+		if goal.id in ["supply","bag"]: hint="工位的打卡和交付进度会保留。"
+		elif Retail.snack(run)>=0: hint=run.supply_hint()
+		else: hint=run.supply_hint()+"   ·   按 M 查看位置"
 	elif goal.id=="commute":
 		var mins=City.quote(s,City.FIRM).walk
 		if mins==0: hint="已到公司门口，进门后前往工位。"
@@ -103,27 +105,9 @@ func agenda_panel():
 	txt(hint,768,top+418,22,BLUE,1,878)
 	primary("follow_step",goal.button+"     Enter",top+465,"flag")
 
-func grocery_panel():
-	var store=City.STORE+City.district(s)
-	dialog(City.STOPS[store][0]+"    /    "+run.time_label(),"cup",654,904)
-	var x=dialog_x+31
-	txt("现金 ¥ "+money(s.money),x,top+12,24,INK)
-	txt("饱腹 %d     健康 %d"%[run.hunger(),s.pilot.health],x+839,top+12,23,BLUE,2)
-	rule(top+49)
-	txt("即买即食，已计入用餐时间。",x,top+86,22,BLUE)
-	for i in 4:
-		var a=Yunfan.MEALS[i]
-		var why=run.meal_reason(i)
-		var after=mini(100,run.hunger_at(run.now_minute()+a[6])+a[2])
-		var hint="饱腹 %d → %d    体力 %+d    心情 %+d    健康 %+d"%[run.hunger(),after,mini(100-s.energy,a[3]),mini(100-s.mood,a[4]),mini(100-s.pilot.health,a[5])]
-		var price="¥ %d"%a[1] if a[1] else "免费"
-		var recommended=3 if s.money<8 else 1
-		row("eat_"+str(i),a[0]+"    "+price+"    ·    %d 分钟"%a[6],why if why else hint,top+125+94*i,["cup","bolt","star","heart"][i],GOLD if i==recommended else LIGHT,why!="")
-	txt("饱腹达到 65，处理工单省 4 体力。低于 20，多耗 9 体力。",768,top+509,21,BLUE,1,840)
-
 func clinic_panel():
 	dialog("滨海公园    /    社区门诊","heart",390,800)
-	var a=Yunfan.MEALS[4]
+	var a=Yunfan.CLINIC
 	var why=run.meal_reason(4)
 	txt("现金 ¥ %s     健康 %d / 100"%[money(s.money),s.pilot.health],768,top+21,26,INK,1)
 	txt("健康低于 45，睡眠少恢复 25 体力。每天可看诊一次。",768,top+82,22,BLUE,1)
@@ -274,7 +258,7 @@ func pilot_guide():
 	var lines=[
 		["任务","J 查看任务。11 点前打卡，每天交付 3 份。按 M 找地点，公交站乘车。"],
 		["上班","工单按顺序点，完成 2 单可收工，Esc 可退出。功能开发每天一次。"],
-		["生活","便利店即买即食，茶水间休息，滨海公园看诊。电动车在背包中购买。"],
+		["生活","点击货架选购，到收银台付款，背包中使用。海湾超市另有生鲜。"],
 		["外快","每天选一种。夜市亲自备餐，跑单要去指定地点签收。"],
 		["账单","2 日还款，4 日交租，6 日再还，7 日发薪。逾期宽限两天。"],
 		["周转","按 B 查账，每月在预支和短借中二选一。"],

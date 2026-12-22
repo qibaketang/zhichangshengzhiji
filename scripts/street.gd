@@ -127,15 +127,77 @@ func street_effects(i:int,scroll:float):
 				fill(x-4*k-4,y-h,4,3,LIGHT)
 				fill(x+4*k,y-h,4,3,LIGHT)
 
-# Street kiosks sit behind the footpath, aligned to the same doors as the map.
+# Ground lines come from the surrounding facade sills, independently of the walking lane.
+const SHOP_BASE=[642,569,619,605]
+
+func market_front(x:float,night:bool):
+	draw_set_transform(Vector2(round(x),605),0,Vector2(3,3))
+	slab(-92,-4,188,9,Color("1e234a65"),3)
+	fill(-87,-95,174,94,INK)
+	fill(-84,-93,168,90,Color("ffdda0"))
+	for j in 18:
+		fill(-84,-92+j*5,168,1,Color("d79865"))
+	for k in [-1,1]:
+		var side=30 if k>0 else -80
+		fill(side,-58,51,52,INK)
+		fill(side+2,-56,47,47,Color("cea668") if night else Color("516181"))
+		for j in 4:
+			var y=-10-j*11
+			fill(side+3,y,45,1,Color("f8c974"))
+			for m in 7:
+				var shade=[GOLD,Color("ef715e"),LIGHT,Color("84b66c"),CYAN][(j*2+m/2)%5]
+				var xx=side+4+m*6
+				fill(xx,y-7,5,7,shade)
+				fill(xx+1,y-6,3,2,LIGHT)
+				fill(xx,y-2,5,2,Color("73345259"))
+		fill(side+24,-57,2,48,INK)
+		for m in 25: fill(side+3+m,-22-m,3,6,Color("ccffff48"))
+		fill(side,-10,51,2,Color("cb4f39"))
+	fill(-25,-63,50,63,INK)
+	for j in 2:
+		var left=-23+j*24
+		fill(left,-60,22,58,Color("327481"))
+		fill(left+2,-57,18,45,Color("ffb868") if night else Color("94d9db"))
+		for k in 14: fill(left+2+k,-29-k,4,7,Color("fff4d96f"))
+		fill(left,-25,22,3,LIGHT)
+		fill(left+16-j*12,-35,2,11,INK)
+	fill(-26,-2,52,3,Color("696380"))
+	fill(-88,-98,176,26,INK)
+	fill(-86,-96,172,22,Color("ba3938"))
+	fill(-86,-96,172,2,Color("ff9573"))
+	for k in 14:
+		var xx=-91+k*13
+		fill(xx,-73,13,15,INK)
+		slab(xx,-72,13,13,LIGHT if k%2 else Color("f87b45"),1)
+		fill(xx,-64,13,5,Color("67304144"))
+	for k in [-1,1]:
+		for j in 5:
+			fill((42+j*8)*k,-87,4,4,GOLD)
+		for j in 2:
+			var xx=31+j*24 if k==1 else -80+j*24
+			fill(xx,-18,24,18,INK)
+			fill(xx+1,-17,22,15,Color("b56d41"))
+			for n in 2: fill(xx+2,-13+n*6,20,2,Color("f0bc66"))
+			for n in 8:
+				var fx=xx+1+n%4*5
+				var fy=-22+n/4*4
+				slab(fx,fy,6,5,Color("c1db4f") if j==0 else Color("ff6b36"),1)
+				fill(fx+2,fy,2,1,LIGHT)
+	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+	txt("海 湾 超 市",x,350,32,LIGHT,1)
+
 func shopfront(stop:int,scroll:float):
 	var place=City.STOPS[stop]
 	var x=place[3]-scroll
-	if x< -182 or x>1718: return
+	if x< -290 or x>1826: return
+	if stop==City.SUPERMARKET:
+		market_front(x,s.hour>=18)
+		return
 	var clinic=stop==City.CLINIC
 	var tint=Color("5196bf") if clinic else [Color("229c89"),Color("2364a1"),Color("429c72"),Color("cf573f")][place[2]]
 	var night=s.hour>=18
-	draw_set_transform(Vector2(round(x),City.FEET[place[2]]-49),0,Vector2(3,3))
+	var scale_px=2.65 if place[2]==1 else 3.0
+	draw_set_transform(Vector2(round(x),SHOP_BASE[place[2]]),0,Vector2(scale_px,scale_px))
 	# Pavement shadow, tiled sill, lit shop window and an inset entrance.
 	slab(-52,-4,111,10,Color("281e4259"),3)
 	slab(-46,-3,96,6,Color("30193286"),2)
@@ -231,11 +293,14 @@ func sign_board(stop:int,local:int,scroll:float,near:int):
 	var x=p[3]-scroll
 	var w=84+p[0].length()*24
 	var y=390 if p[2]!=0 else 406
-	if stop>=City.STORE: y=City.FEET[p[2]]-315
+	if stop>=City.STORE: y=SHOP_BASE[p[2]]-(349 if stop==City.SUPERMARKET else (244 if p[2]==1 else 266))
 	var on=panel==""
 	var hit_top=y-28 if stop>=City.STORE else 213
 	var hover=on and hit("go"+str(local),p[4]-scroll,hit_top,p[5]-p[4],City.FEET[p[2]]-hit_top-52)
 	if x<w/2-20 or x>1556-w/2: return
+	if stop==City.SUPERMARKET:
+		if on and (hover or near==local): icon("arrow",x,y+29,2)
+		return
 	if on and hit("go"+str(local),x-w/2,y-28,w,60): hover=true
 	var active=hover or near==local or (auto_walk and stop==route_stop)
 	var work=s.firm>=0 and stop==s.firm+City.FIRM

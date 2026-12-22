@@ -23,7 +23,8 @@ func load_state(source:Dictionary) -> bool:
 	var state=source.duplicate(true)
 	var version=state.get("version",0)
 	if version not in [1,2,3,4,5,6] or not state.has_all(["day","hour","zone","pos","firm","level","money","journal","pending","result","won"]): return false
-	if state.zone not in ["town","office","home","harbor","lane","park"] or state.firm not in [-1,0,1,2] or state.level not in range(8 if version>=3 else 5): return false
+	if state.zone not in ["town","office","home","harbor","lane","park"] and not (state.zone=="store" and s.has("pilot")): return false
+	if state.firm not in [-1,0,1,2] or state.level not in range(8 if version>=3 else 5): return false
 	if state.pending not in range(-1,EVENTS.size()) or (state.firm<0 and state.zone=="office"): return false
 	if state.result not in ["","broke","fired","win"] or not state.pos is Vector2: return false
 	if version==1:

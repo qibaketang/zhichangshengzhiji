@@ -1,4 +1,4 @@
-extends "res://scripts/world.gd"
+extends "res://scripts/retail_ui.gd"
 
 var dev_jobs=true
 var chosen_job="dev"

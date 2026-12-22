@@ -6,7 +6,7 @@ const WIDTH=[3072,3456,3072,3072]
 const TOP=[-142,-198,-106,-108]
 const FEET=[691,658,668,675]
 const MARGIN=62
-const BUS_POLE=[1680,1090,1550,1540]
+const BUS_POLE=[1680,1150,1550,1540]
 const PER_MINUTE=100.0
 const HOME=0
 const CAFE=1
@@ -16,7 +16,9 @@ const DELIVERY=6
 const MARKET=7
 const BOOKS=8
 const STORE=9
-const CLINIC=13
+const SUPERMARKET=11
+const CLINIC=12
+const SHOPS=[STORE,STORE+1,SUPERMARKET]
 # title, icon, district, door x, clickable left & right edges, location tip
 const STOPS=[
 	["我的公寓","home",0,540,115,925,"休息、做饭、进修"],
@@ -28,20 +30,20 @@ const STOPS=[
 	["跑单站","bolt",2,2620,2440,2990,"短单和跨区配送，完工即结"],
 	["夜市摊位","coin",3,405,27,760,"17:00 开市，最晚 19:00 开摊"],
 	["潮汐书屋","book",3,2720,2332,3015,"借书自习、参加读书会"],
-	["梧桐便利店","cup",0,1130,966,1294,"面包、热餐和爱心餐"],
-	["商务便利店","cup",1,2315,2151,2479,"面包、热餐和爱心餐"],
-	["公园便利店","cup",2,960,796,1124,"面包、热餐和爱心餐"],
-	["海湾便利店","cup",3,1050,886,1214,"面包、热餐和爱心餐"],
+	["梧桐便利店","cup",0,1130,966,1294,"烘焙、热餐、冷饮、零食、日用"],
+	["云帆便利店","cup",1,892,774,1034,"写字楼旁，午休买饭、备咖啡"],
+	["海湾超市","case",3,1060,785,1335,"生鲜专区、更多品种，日常售价更低"],
 	["社区门诊","heart",2,2090,1926,2254,"看诊恢复健康，每天一次"]]
 const LOCAL=[[0,1],[2,3,4],[5,6],[7,8]]
 
 # Preserve the original keys for buildings, deliveries and older saves.
-const PILOT_LOCAL=[[HOME,CAFE,STORE],[FIRM,FIRM+1,FIRM+2,STORE+1],[COURT,DELIVERY,STORE+2,CLINIC],[MARKET,BOOKS,STORE+3]]
+const PILOT_LOCAL=[[HOME,CAFE,STORE],[FIRM,FIRM+1,FIRM+2,STORE+1],[COURT,DELIVERY,CLINIC],[MARKET,BOOKS,SUPERMARKET]]
 
 static func locations(s:Dictionary,i:int) -> Array:
 	return PILOT_LOCAL[i] if s.has("pilot") else LOCAL[i]
 
 static func district(s:Dictionary) -> int:
+	if s.zone=="store": return STOPS[s.retail.shop][2]
 	if s.zone=="home": return 0
 	if s.zone=="office": return 1
 	return ZONES.find(s.zone)
@@ -49,6 +51,7 @@ static func district(s:Dictionary) -> int:
 static func street(s:Dictionary) -> bool: return s.zone in ZONES
 static func road_x(s:Dictionary) -> float:
 	if s.zone=="office": return STOPS[FIRM+s.firm][3]
+	if s.zone=="store": return STOPS[s.retail.shop][3]
 	if s.zone=="home": return STOPS[HOME][3]
 	return s.pos.x
 
@@ -86,9 +89,9 @@ static func at_place(s:Dictionary,stop:int) -> bool:
 	return street(s) and district(s)==STOPS[stop][2] and distance(s,stop)<=110
 
 static func nearest_store(s:Dictionary) -> int:
-	var nearest=STORE+district(s)
-	for i in ZONES.size():
-		if distance(s,STORE+i)<distance(s,nearest): nearest=STORE+i
+	var nearest=STORE
+	for shop in SHOPS:
+		if distance(s,shop)<distance(s,nearest): nearest=shop
 	return nearest
 
 static func walk_quote(s:Dictionary,d:float,near:bool) -> Dictionary:

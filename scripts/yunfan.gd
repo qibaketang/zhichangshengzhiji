@@ -13,12 +13,10 @@ const SECONDS_PER_HOUR=45.0
 const BIKE_PRICE=1680
 const MARKET_PRICES=[15,18,21]
 const ROUTES=[[City.MARKET],[City.COURT,City.FIRM+1]]
-const MEALS=[
-	["奶油面包",8,23,6,0,0,10],
-	["热乎盖饭",22,48,17,5,1,20],
-	["鲜虾定食",38,68,27,12,4,30],
-	["街坊爱心餐",0,52,5,0,0,25],
-	["社区门诊",95,0,5,0,25,45]]
+const Retail=preload("res://scripts/data/retail.gd")
+const Room=preload("res://scripts/data/store_room.gd")
+const AID=["街坊爱心餐",0,52,5,0,0,25]
+const CLINIC=["社区门诊",95,0,5,0,25,45]
 const PAY={2000:620,360:125,480:145,420:135,760:260}
 const FOOD_RATE=9.0
 const WORK=["regular","quiz","batch","team","side","freelance"]
@@ -31,6 +29,7 @@ const SNACKS=["海苔饭团","煎蛋卷饼","火腿三明治","芝士手卷","�
 
 func _init(seed_value:int=0):
 	super(seed_value)
+	s.retail=Retail.fresh()
 	s.pilot={"revision":1,"base":62,"health":88,"food_cost":0,"meals":0,"bike":false,
 		"shift":{},"courier":{},"work_no":0,"debt_start":s.debt,"last_health":0,"last_meals":0,
 		"last_food_cost":0,"sick":false,"milestone":0,"side_income":0,"today_extra":0}
@@ -46,6 +45,11 @@ func begin():
 	log_item("云帆科技 · 第一天试岗，11 点前打卡")
 
 func load_state(source:Dictionary) -> bool:
+	if not source.has("retail"):
+		if source.get("zone")=="store": return false
+		source=source.duplicate(true)
+		source.retail=Retail.fresh()
+	if not Retail.valid(source): return false
 	var p=source.get("pilot")
 	if not p is Dictionary or not p.has_all(s.pilot.keys()) or p.revision!=1: return false
 	for k in s.pilot:
@@ -70,7 +74,9 @@ func load_state(source:Dictionary) -> bool:
 			if v not in range(5): return false
 		if a.key=="trade" and (a.count not in [12,24,40] or a.price not in MARKET_PRICES): return false
 		if a.key in ["regular","quiz","team","batch","late","pitch"] and source.firm!=0: return false
+	if source.get("zone")=="store" and p.shift: return false
 	if not super(source): return false
+	if s.zone=="store": s.pos=Room.clamp_point(s.pos)
 	if fishing(): Fish.upgrade(s.pilot.shift)
 	elif s.pilot.shift:
 		var a=s.pilot.shift
@@ -107,6 +113,8 @@ func next_step() -> Dictionary:
 		return step("去工位打卡",hint,"work","走到我的工位")
 	if s.contract and s.contract.due<=s.day and not unavailable(activity("finish")):
 		return step("交付到期委托","今天收尾可拿回 %d 元，拖到明天会违约。"%s.contract.balance,"act_finish","查看委托")
+	if workday and hunger()==0 and Retail.snack(self)>=0:
+		return step("今日交付 %d / %d"%[s.done,target()],"空腹无法开工。"+supply_hint(),"bag","打开背包")
 	if workday and hunger()==0 and can_refuel():
 		return step("今日交付 %d / %d"%[s.done,target()],"空腹无法开工。"+supply_hint(),"supply","定位"+City.STOPS[City.nearest_store(s)][0])
 	if workday and s.zone=="office" and (s.energy<15 or s.mood<15) and not reason("break"):
@@ -285,7 +293,7 @@ func trading_block(count:int) -> String:
 	if not City.street(s) or City.distance(s,City.MARKET)>110: return "请先去夜市"
 	if gig_used(): return "外快每天选一份"
 	if hunger()<=0: return supply_hint()
-	if s.hour<17 and s.pilot.base<=60: return "开摊时会空腹，附近有海湾便利店"
+	if s.hour<17 and s.pilot.base<=60: return "开摊时会空腹，附近有海湾超市"
 	return super(count)
 
 func demand(price:int) -> int:
@@ -332,23 +340,38 @@ func add_food(amount:int,health:int,cost:int):
 
 func can_refuel() -> bool:
 	var nearest=City.nearest_store(s)
-	var offer=3 if s.money<8 else 0
-	if offer==3 and "food3" in s.activities: return false
-	return now_minute()+City.quote(s,nearest).walk+MEALS[offer][6]<=1320
+	if s.money<8 and "food3" in s.activities: return false
+	return now_minute()+City.quote(s,nearest).walk+(AID[6] if s.money<8 else Retail.ITEMS[0][6])<=1320
 
 func supply_hint() -> String:
+	var snack=Retail.snack(self)
+	if snack>=0: return "背包里有"+Retail.ITEMS[snack][0]+"，可以直接食用"
 	var place=City.STOPS[City.nearest_store(s)][0]
 	if s.money<8:
 		if "food3" in s.activities: return "今天已领过爱心餐，明天可再领"
-		return place+"可免费领爱心餐"
-	return place+"有餐食，面包 8 元起"
+		return place+"收银台可领爱心餐"
+	return place+"有面包和便当"
+
+func enter_store(shop:int) -> bool:
+	if shop not in City.SHOPS or not City.at_place(s,shop) or not Retail.available(s): return false
+	s.retail.shop=shop
+	s.zone="store"
+	s.pos=Room.ENTRANCE
+	return true
+
+func leave_store():
+	if s.zone!="store": return
+	s.retail.basket.clear()
+	City.doorstep(s,s.retail.shop)
 
 func meal_reason(i:int) -> String:
-	if i not in range(MEALS.size()): return "暂无此服务"
 	if i==4:
 		if not City.at_place(s,City.CLINIC): return "请到滨海公园社区门诊"
-	elif not City.at_place(s,City.STORE+City.district(s)): return "请到便利店"
-	var a=MEALS[i]
+	elif i==3:
+		if Room.nearby(s)!=Room.TILL: return "请到收银台"
+		if Retail.snack(self)>=0: return "背包里还有食物，请先吃完"
+	else: return "请在店内选购"
+	var a=CLINIC if i==4 else AID
 	if s.result or s.unread or s.pending>=0 or s.pilot.shift: return "先完成当前事务"
 	if i==3 and s.money>=8: return "现金不足 8 元可领"
 	if i in [3,4] and ("food"+str(i)) in s.activities: return "今天已用过"
@@ -359,8 +382,8 @@ func meal_reason(i:int) -> String:
 	return ""
 
 func eat(i:int) -> bool:
-	if i not in range(MEALS.size()) or meal_reason(i): return false
-	var a=MEALS[i]
+	if meal_reason(i): return false
+	var a=CLINIC if i==4 else AID
 	spend_minutes(a[6])
 	cash(-a[1])
 	s.activities.append("food"+str(i))
@@ -390,6 +413,7 @@ func health_change() -> int:
 func settle():
 	if s.result or s.unread or s.pending>=0 or s.pilot.shift: return
 	var p=s.pilot
+	leave_store()
 	if p.courier: expire_delivery()
 	p.last_health=health_change()
 	p.health+=p.last_health
