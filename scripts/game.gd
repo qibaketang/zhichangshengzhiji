@@ -128,6 +128,7 @@ func persist():
 	dirty=not saved_ok
 
 func show_panel(id:String):
+	run.sync_staff()
 	field.visible=id=="creator"
 	panel=id
 	route_stop=-1

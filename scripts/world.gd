@@ -19,13 +19,13 @@ func spots() -> Array:
 	if City.street(s): return City.LOCAL[City.district(s)]
 	return OFFICE if s.zone=="office" else HOME
 func allowed(p:Vector2) -> Vector2:
-	return ActorSpace.constrain(p,run.staff_present())
+	return run.crowd.constrain(p)
 func path_to(point:Vector2,spot=-1):
 	if City.street(s):
 		street_target(City.district(s),point.x+street_camera())
 		return
 	auto_walk=true
-	target_pos=allowed(point)
+	target_pos=point.clamp(ActorSpace.ROOM_MIN,ActorSpace.ROOM_MAX)
 	dest=spot
 func walk_to(i:int):
 	if i<0 or i>=spots().size(): return
@@ -36,7 +36,9 @@ func nearby():
 	var best=97.0
 	var result=-1
 	for i in spots().size():
-		var d=s.pos.distance_to(spots()[i][3])
+		# Use the same reachable point as click-to-walk. A colleague in
+		# front of the meeting table can otherwise make E select the exit.
+		var d=s.pos.distance_to(allowed(spots()[i][3]))
 		if d<best:
 			best=d
 			result=i
@@ -51,20 +53,25 @@ func tick(dt):
 func indoor_tick(dt:float,axis:Vector2,running:bool):
 	run.advance(dt)
 	if not axis.is_zero_approx(): auto_walk=false
-	var staff=run.staff_present()
-	var old=ActorSpace.constrain(s.pos,staff)
-	var distance=dt*(490 if running or auto_walk else 310)
-	var step=axis.normalized()*distance
-	if auto_walk:
-		step=old.move_toward(target_pos,distance)-old
-	s.pos=ActorSpace.move_player(old,step,staff)
-	if auto_walk and s.pos.distance_to(target_pos)<.1:
-		s.pos=target_pos
-		auto_walk=false
-		arrived=dest
+	run.sync_staff()
+	var old=s.pos
+	var speed=490 if running or auto_walk else 310
+	# Substep both sides of a contact together even on a slow frame.
+	while dt>.000001:
+		var slice=minf(dt,1.0/60.0)
+		dt-=slice
+		var distance=slice*speed
+		var goal=allowed(target_pos) if auto_walk else s.pos+axis.normalized()*distance
+		var step=s.pos.move_toward(goal,distance)-s.pos
+		s.pos=run.crowd.move_player(s.pos,step)
+		if auto_walk and s.pos.distance_to(goal)<.1:
+			s.pos=goal
+			auto_walk=false
+			arrived=dest
+		run.crowd.advance(slice,s.pos,pointer)
 	walking=not old.is_equal_approx(s.pos)
 	if walking:
-		walk_clock+=dt
+		walk_clock+=old.distance_to(s.pos)/speed
 		if not is_equal_approx(s.pos.x,old.x): facing_left=s.pos.x<old.x
 		facing_up=s.pos.y<old.y-0.2
 	else: facing_up=false
@@ -78,7 +85,7 @@ func actor(pos:Vector2,idx:int,walk:bool,left:bool,back:bool,zoom:float,t:float)
 	draw_set_transform(pos.round(),0,Vector2(-1,1) if left else Vector2.ONE)
 	slab(-w*0.46,-7,w*0.92,13,Color("392b464f"),4)
 	slab(-w*0.26,-5,w*0.52,8,Color("35263e66"),3)
-	var sprite=px.person(hero_id() if idx==0 else idx,back,footstep,fmod(t+idx,4.25)>4.08,s.level if idx==0 else (s.firm if s.zone=="office" else 0),City.street(s) and walk)
+	var sprite=px.person(hero_id() if idx==0 else idx,back,footstep,fmod(t+idx,4.25)>4.08,s.level if idx==0 else (s.firm if s.zone=="office" else 0),walk and (City.street(s) or (idx!=0 and not back)))
 	draw_texture_rect(sprite,Rect2(-w*0.5,-h+zoom*2-lift,w,h),false)
 	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 
@@ -153,14 +160,12 @@ func scenery():
 	draw_texture_rect(STUDIO if s.zone=="office" and run.studio() else BACKGROUNDS[s.zone],Rect2(0,0,1536,864),false)
 	if s.zone=="office" and s.hour>=17: fill(0,0,1536,864,Color("fb773132"))
 	if s.zone=="home" and s.hour<16: fill(0,0,1536,864,Color("fff7d11a"))
-	var colleagues=ActorSpace.COLLEAGUES if run.staff_present() else []
-	if colleagues:
-		if s.hour<18:
-			for j in mini(3,int(run.team_size()/2.0)):
-				actor(ActorSpace.teammate(j,clock),1+j,true,false,true,2.4,clock+j)
-		for i in colleagues.size():
-			var feet=colleagues[i]
-			actor(feet,Career.Team.FACES[i],false,feet.x>768,false,3.1,clock+i)
+	var colleagues=run.crowd.walkers
+	for i in range(colleagues.size()-1,-1,-1):
+		var person=colleagues[i]
+		var face=1+i-ActorSpace.STAFF_COUNT if person.assistant else Career.Team.FACES[i]
+		var moving=person.speed>5
+		actor(person.feet,face,moving,person.left,person.assistant,2.4 if person.assistant else 3.1,person.stride if moving else clock+i)
 	if panel=="working":
 		actor(Vector2(251,545),0,false,false,true,4.15,clock)
 		for i in 3: icon("star",217+i*34,391-abs(sin(clock*6+i))*30,1.8)
@@ -194,11 +199,11 @@ func scenery():
 		if i<spots().size()-1:
 			icon("arrow",x,y+35,1.5)
 	if panel=="":
-		for i in colleagues.size():
-			var feet=colleagues[i]
-			var x=feet.x
-			var label_y=feet.y-140
-			var hov=hit("talk_"+str(i),x-63,label_y,126,feet.y-label_y+4)
+		for i in mini(ActorSpace.STAFF_COUNT,colleagues.size()):
+			var rect=colleagues[i].click_rect()
+			var x=rect.get_center().x
+			var label_y=rect.position.y
+			var hov=hit("talk_"+str(i),rect.position.x,label_y,rect.size.x,rect.size.y)
 			var alert=(i==0 and (not run.request_block() or not run.office_block("late"))) or (not run.office_block("news") and run.headline()[0]==i)
 			slab(x-63,label_y,126,32,INK,4)
 			txt(run.coworker(i)+(" !" if alert else ""),x,label_y+16,21,GOLD if alert or hov else LIGHT,1)

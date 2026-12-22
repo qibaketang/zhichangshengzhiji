@@ -136,20 +136,31 @@ func start():
 	check_panel("brief")
 	await press("close")
 	check_panel("")
-	# Hovering, approaching the old snap boundaries and crossing them must
-	# never move an interaction target from under the cursor.
-	var targets=[]
-	for x in [881,882,977,978,971,1061]:
-		game.s.pos=game.allowed(Vector2(x,570))
-		game.clock+=1.35
+	# All three moving hit boxes stay attached to the right identities.
+	var staff=game.run.crowd.walkers
+	var origin=staff[0].feet
+	var manager_moved=false
+	for sample in 10:
+		for i in 18: game.indoor_tick(1.0/60,Vector2.ZERO,false)
 		await process_frame
 		await RenderingServer.frame_post_draw
-		var current=[]
+		var count=0
 		for item in game.hits:
-			if item[0].begins_with("talk_"): current.append(item)
-		if not targets: targets=current
-		verify(current.size()==3 and current==targets,"fixed conversation targets")
-	await click_at(971,408)
+			if not item[0].begins_with("talk_"): continue
+			var index=item[0].substr(5).to_int()
+			verify(item[1]==staff[index].click_rect(),"moving conversation target")
+			count+=1
+		verify(count==3,"three coworkers available")
+		if origin.distance_to(staff[0].feet)>20: manager_moved=true
+	verify(manager_moved,"manager walks before interaction")
+	var name_pos=staff[0].click_rect().position+Vector2(63,16)
+	var motion=InputEventMouseMotion.new()
+	motion.position=name_pos
+	root.push_input(motion,true)
+	var stopped=staff[0].feet
+	for i in 24: game.indoor_tick(1.0/60,Vector2.ZERO,false)
+	verify(staff[0].feet==stopped,"hover briefly holds the intended colleague")
+	await click_at(name_pos.x,name_pos.y)
 	check_panel("brief")
 	await press("staff")
 	check_panel("staff")
