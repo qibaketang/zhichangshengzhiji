@@ -28,8 +28,30 @@ func start():
 	game.toast_time=0
 	game.s.speed=0
 	await shot("y_start")
-	game.activate("food")
+	game.open_map(2)
+	await shot("y_map")
+	game.City.arrive_station(game.s,0)
+	game.activate("station")
+	await shot("y_station")
+	game.activate("ride_1")
+	game.bus_clock=.54
+	await shot("y_bus")
+	game.activate("arrive")
+	game.s.money=720
+	game.s.minute=0.0
+	game.toast_time=0
+	game.show_panel("")
+	game.City.doorstep(game.s,9)
+	await shot("y_store")
+	game.activate("interact")
 	await shot("y_food")
+	game.show_panel("")
+	game.City.doorstep(game.s,13)
+	await shot("y_park")
+	game.activate("interact")
+	await shot("y_clinic")
+	game.show_panel("")
+	game.activate("bag")
 	game.activate("bike")
 	await shot("y_bike")
 	game.activate("bank")
@@ -92,5 +114,24 @@ func start():
 	game.s.pos.x=2210
 	game.walk_street(4)
 	await shot("y_ride")
+	# Start an independent weekend case so random work events cannot change the job or the bill.
+	game.auto_walk=false
+	game.run=load("res://scripts/yunfan.gd").new(8)
+	game.run.begin()
+	game.s=game.run.s
+	game.s.merge({"day":6,"hour":11,"minute":4.0,"speed":0,"money":1,"base_pay":3070,"debt":21400,
+		"energy":88,"mood":88,"level":1,"wages":3,"xp":0,"skill":26,"rep":61,"prepaid":600},true)
+	game.s.period.rent=1250
+	game.s.pilot.base=0
+	game.s.pilot.health=72
+	game.reward_time=0
+	game.last_points=game.s.points
+	game.City.doorstep(game.s,0)
+	game.show_panel("")
+	await shot("y_low")
+	game.activate("mission")
+	await shot("y_lowgoal")
+	game.at_stop(9)
+	await shot("y_aid")
 	game.activate("pilot_exit")
 	quit()

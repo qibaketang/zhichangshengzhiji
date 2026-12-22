@@ -17,7 +17,7 @@ const MEALS=[
 	["奶油面包",8,23,6,0,0,10],
 	["热乎盖饭",22,48,17,5,1,20],
 	["鲜虾定食",38,68,27,12,4,30],
-	["街坊爱心粥",0,26,5,0,0,25],
+	["街坊爱心餐",0,52,5,0,0,25],
 	["社区门诊",95,0,5,0,25,45]]
 const PAY={2000:620,360:125,480:145,420:135,760:260}
 const FOOD_RATE=9.0
@@ -107,13 +107,10 @@ func next_step() -> Dictionary:
 		return step("去工位打卡",hint,"work","走到我的工位")
 	if s.contract and s.contract.due<=s.day and not unavailable(activity("finish")):
 		return step("交付到期委托","今天收尾可拿回 %d 元，拖到明天会违约。"%s.contract.balance,"act_finish","查看委托")
-	if (hunger()<20 or s.energy<30 or s.mood<35) and now_minute()<1290:
-		if hunger()<20 and (not meal_reason(0) or not meal_reason(3)):
-			return step("补充饱腹","空腹无法开工，饱腹低于 20，处理工单多耗 9 体力。","food","先吃点东西")
-		if (s.energy<30 or s.mood<35) and not reason("break"):
-			return step("休息一下","休息 1 小时恢复 18 体力和 15 心情，每天免费一次。","food","安排休息")
-		if (s.energy<15 or s.mood<15) and not meal_reason(2):
-			return step("恢复状态","鲜虾定食可以补充体力和心情，再去工位看看。","food","查看餐食")
+	if workday and hunger()==0 and can_refuel():
+		return step("今日交付 %d / %d"%[s.done,target()],"空腹无法开工。"+supply_hint(),"supply","定位"+City.STOPS[City.nearest_store(s)][0])
+	if workday and s.zone=="office" and (s.energy<15 or s.mood<15) and not reason("break"):
+		return step("今日交付 %d / %d"%[s.done,target()],"先在茶水间休息 1 小时，可恢复 18 体力和 15 心情。","lounge","前往茶水间")
 	if workday and (not reason("regular") or not fish_block() or not reason("quiz") or not reason("batch")):
 		if s.zone!="office": return step("回公司交付","今日还差 %d 份，最晚 20 点完成。"%(target()-s.done),"commute","选路线回公司")
 		var hint="处理工单交 1 份，攻坚答对交 2 份。今天达标再得 %d 元。"%bonus_today()
@@ -133,8 +130,11 @@ func next_step() -> Dictionary:
 			return step("抢单补现金","%s需 %d 小时，基础报酬 %d 元，今天还能做一份外快。"%[job.name,job.hours,job.cash],"act_rush","查看这份外快")
 		if not unavailable(activity("contract")):
 			return step("接委托补现金","先收 %d 元，明天交付再收尾款。失约需退预付，还会扣口碑。"%contract_advance(),"act_contract","查看委托风险")
-	if pressure().level and schedule()[0].left<0:
-		return step("今晚现金不足","睡前看看预支、短借和存款能补多少缺口。","bank","查看银行")
+	var gap=-schedule()[0].left
+	if gap>0:
+		if salary_limit()>=gap:
+			return step("今晚差 %d 元"%gap,"可预支 %d 元补齐，发薪时会从工资中抵扣。"%salary_limit(),"finance","查看周转方案")
+		return step("今晚差 %d 元"%gap,"查看账单、存款和可用周转额度，确认睡前还差多少。","bank","查看账单")
 	if s.hour>=18 or s.paid or not fits(2):
 		return step("今日达标" if s.paid else "准备休息","确认今晚的账单和健康变化，19 点前睡觉恢复更多。","sleep","查看睡前结算")
 	return step("自由安排","留点时间休息，也可以去街区找机会，积攒晋升所需的能力。","today","看看今日机会")
@@ -186,7 +186,7 @@ func promote(track:String=""):
 
 # In this standalone career clients offer paid consulting rather than an unavailable job.
 func office_cost(id:String,action_id:String) -> String:
-	if action_id=="stay" and hunger()<=0: return "请先用餐"
+	if action_id=="stay" and hunger()<=0: return supply_hint()
 	return super(id,action_id)
 
 func headline() -> Array:
@@ -241,7 +241,10 @@ func perform(id:String,choice:int=-1):
 
 func reason(id:String) -> String:
 	if id=="batch" and not can_batch(): return "职级 3 且累计达标 5 天解锁"
-	if id in WORK and hunger()<=0: return "先吃点东西，按 L 查看餐食"
+	if id in WORK and hunger()<=0: return supply_hint()
+	if id in ["coffee","cake"] and not City.at_place(s,City.CAFE): return "请到海风咖啡馆"
+	if id in ["meal","rest"] and s.zone!="home": return "请到公寓"
+	if id=="break" and s.zone!="office": return "请到公司茶水间"
 	if id=="side" and (not City.street(s) or City.distance(s,City.CAFE)>110): return "先去海风咖啡馆"
 	if id in ["side","freelance"] and gig_used(): return "今天已接过一份外快"
 	return super(id)
@@ -268,7 +271,7 @@ func unavailable(a:Dictionary) -> String:
 	if not a: return "暂不可用"
 	if a.id in ["rush","consult","contract","tender","finish","pickup","express"]:
 		if gig_used(): return "外快每天选一份"
-		if hunger()<=0: return "先吃点东西"
+		if hunger()<=0: return supply_hint()
 	if a.id in ["pickup","express"] and (not City.street(s) or City.distance(s,City.DELIVERY)>110): return "先到跑单站取货"
 	return super(a)
 
@@ -281,8 +284,8 @@ func life_action(id:String) -> bool:
 func trading_block(count:int) -> String:
 	if not City.street(s) or City.distance(s,City.MARKET)>110: return "请先去夜市"
 	if gig_used(): return "外快每天选一份"
-	if hunger()<=0: return "先吃点东西"
-	if s.hour<17 and s.pilot.base<=60: return "开摊时会空腹，先按 L 吃点东西"
+	if hunger()<=0: return supply_hint()
+	if s.hour<17 and s.pilot.base<=60: return "开摊时会空腹，附近有海湾便利店"
 	return super(count)
 
 func demand(price:int) -> int:
@@ -320,12 +323,6 @@ func morale_bonus() -> int: return 4 if s.mood>=75 else (-3 if s.mood<35 else 0)
 func order_count(minutes:int) -> int:
 	return clampi(int(minutes/60.0)+1,3,5)+int(s.energy<30)
 
-func condition_summary() -> String:
-	var mood="干劲足" if s.mood>=75 else ("心情低落" if s.mood<35 else "心情平稳")
-	var energy="疲劳，多做 1 单" if s.energy<30 else "体力正常"
-	var food="吃饱省 4 体力" if hunger()>=65 else ("空腹，先用餐" if not hunger() else ("饥饿多耗 9 体力" if hunger()<20 else "饱腹正常"))
-	return "%s，工单绩效 %+d   ·   %s   ·   %s"%[mood,morale_bonus(),energy,food]
-
 func add_food(amount:int,health:int,cost:int):
 	var p=s.pilot
 	p.base=mini(100,hunger()+amount)+floori((now_minute()-480)/FOOD_RATE)
@@ -333,13 +330,29 @@ func add_food(amount:int,health:int,cost:int):
 	p.food_cost+=cost
 	p.meals+=1
 
+func can_refuel() -> bool:
+	var nearest=City.nearest_store(s)
+	var offer=3 if s.money<8 else 0
+	if offer==3 and "food3" in s.activities: return false
+	return now_minute()+City.quote(s,nearest).walk+MEALS[offer][6]<=1320
+
+func supply_hint() -> String:
+	var place=City.STOPS[City.nearest_store(s)][0]
+	if s.money<8:
+		if "food3" in s.activities: return "今天已领过爱心餐，明天可再领"
+		return place+"可免费领爱心餐"
+	return place+"有餐食，面包 8 元起"
+
 func meal_reason(i:int) -> String:
+	if i not in range(MEALS.size()): return "暂无此服务"
+	if i==4:
+		if not City.at_place(s,City.CLINIC): return "请到滨海公园社区门诊"
+	elif not City.at_place(s,City.STORE+City.district(s)): return "请到便利店"
 	var a=MEALS[i]
 	if s.result or s.unread or s.pending>=0 or s.pilot.shift: return "先完成当前事务"
-	if i==3 and s.money>=8: return "现金不足 8 元可取"
+	if i==3 and s.money>=8: return "现金不足 8 元可领"
 	if i in [3,4] and ("food"+str(i)) in s.activities: return "今天已用过"
 	if s.money<a[1]: return "现金不足"
-	if i in [1,2] and s.zone not in ["home","office"] and City.distance(s,City.CAFE)>110: return "公司、公寓或咖啡馆可用"
 	if i==4 and s.pilot.health>=100: return "健康已满"
 	if i<4 and hunger()>=90: return "已经吃饱了"
 	if now_minute()+a[6]>1320: return "时间不够"
@@ -355,7 +368,7 @@ func eat(i:int) -> bool:
 	s.mood=mini(100,s.mood+a[4])
 	if i<4: add_food(a[2],a[5],a[1])
 	else: s.pilot.health=mini(100,s.pilot.health+a[5])
-	note=a[0]+"   -%d 元    饱腹 %d    体力 %d    心情 %d"%[a[1],hunger(),s.energy,s.mood]
+	note=a[0]+("  -%d 元"%a[1] if a[1] else "  免费")+"    饱腹 %d    体力 %d    心情 %d"%[hunger(),s.energy,s.mood]
 	if i==4: note="看诊 -%d 元   健康 %d"%[a[1],s.pilot.health]
 	log_item(note)
 	return true

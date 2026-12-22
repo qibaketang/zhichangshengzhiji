@@ -34,7 +34,7 @@ func pilot_start_panel():
 		txt(["开局现金","第 4 天房租","创业负债"][j],l+78,y+219,21,BLUE)
 		txt(["¥ 720","¥ 1,250","¥ 22,000"][j],l+78,y+262,31,GREEN if j==0 else RED)
 	txt("第 2 天还 600 元，吃饭另付。欠租只宽限两天，等不到发薪。",x+6,y+340,24)
-	txt("J 今日任务   ·   L 吃饭休息   ·   F 部门动态   ·   B 查账",x+6,y+390,22,BLUE)
+	txt("J 今日任务   ·   M 地图   ·   F 部门动态   ·   B 查账",x+6,y+390,22,BLUE)
 	rule(y+429)
 	if pilot_error:
 		txt("试点存档无法读取，已停止写入，请保留原档。",768,y+476,24,RED,1)
@@ -51,7 +51,7 @@ func pilot_start_panel():
 
 func agenda_panel():
 	var goal=run.next_step()
-	dialog("今日任务   /   第 %d 天     "%s.day+run.time_label(),"flag",752,948)
+	dialog("今日任务   /   第 %d 天     "%s.day+run.time_label(),"flag",654,948)
 	var x=dialog_x+31
 	box(x,top,886,126,NAVY,true)
 	icon("flag",x+43,top+40,3)
@@ -62,9 +62,9 @@ func agenda_panel():
 	var lines=["11 点前到岗","应发 +%d 元"%int(run.salary()/5.0),"奖金 +%d 元"%run.bonus_today()]
 	var done=[s.clocked,s.attended,s.paid]
 	if not duty:
-		titles=["补充状态","外快机会","睡前查账"]
-		lines=["吃饭或休息","每日选一份","今晚留足现金"]
-		done=[run.hunger()>=20 and s.energy>=30 and s.mood>=35,run.gig_used(),run.schedule()[0].left>=0]
+		titles=["本期应发","今日外快","今晚应付"]
+		lines=["¥ "+money(run.accrued()),"¥ "+money(s.pilot.today_extra),"¥ "+money(run.schedule()[0].cost)]
+		done=[false,false,false]
 	for i in 3:
 		var l=x+300*i
 		box(l,top+144,286,112,Color("ceeee1") if done[i] else LIGHT)
@@ -74,8 +74,11 @@ func agenda_panel():
 		if duty and i==2: tag="%d / %d    "%[s.done,run.target()]+tag
 		txt(tag,l+143,top+223,21,GREEN if done[i] else BLUE,1,258)
 	var risk=run.pressure()
-	txt("手头 ¥ %s    待发 ¥ %s"%[money(s.money),money(run.accrued())],x+4,top+295,23)
-	txt(risk.label,x+877,top+295,23,RED if risk.level else GREEN,2)
+	txt("手头 ¥ "+money(s.money)+("    待发 ¥ "+money(run.accrued()) if duty else "    ·    周末" if run.weekend() else ""),x+4,top+295,23)
+	if goal.id in ["bank","finance"] and not duty:
+		txt("账单从现金中扣除",x+877,top+295,22,BLUE,2)
+	else:
+		txt(risk.label,x+877,top+295,23,RED if risk.level else GREEN,2)
 	var career="重新入职后可以继续争取晋升。"
 	if s.firm>=0:
 		if s.level>=run.final_level(): career="最高职级已达成，下一步积攒资产，实现财务自由。"
@@ -84,33 +87,47 @@ func agenda_panel():
 			career="下一级 · %s    达标 %d/%d 天    绩效 %d/%d    专业 %d/%d    口碑 %d/%d"%[run.next_role(),s.wages,(s.level+1)*3,s.xp,g[0],s.skill,g[1],s.rep,g[2]]
 	txt(career,x+4,top+341,21,BLUE,0,879)
 	rule(top+376)
-	txt("工单状态    体力 %d     心情 %d     饱腹 %d     健康 %d"%[s.energy,s.mood,run.hunger(),s.pilot.health],x+4,top+407,23)
-	txt(run.condition_summary(),x+4,top+450,22,BLUE,0,880)
-	button("food","用餐与休息",x,top+495,208,55,LIGHT,"cup")
-	button("brief" if not run.request_block() else "today","晨会急单" if not run.request_block() else "今日机会",x+221,top+495,208,55,LIGHT,"case")
-	button("bank","查账周转",x+442,top+495,208,55,LIGHT,"coin")
-	button("profile","晋升条件",x+663,top+495,222,55,LIGHT,"note")
-	button("close","自由活动",x,top+568,234,61)
-	button("follow_step",goal.button+"    Enter",x+249,top+568,636,61,GOLD,"flag")
+	var hint=""
+	if run.hunger()<20:
+		hint=run.supply_hint()+"   ·   按 M 查看位置" if goal.id!="supply" else "工位的打卡和交付进度会保留。"
+	elif goal.id=="commute":
+		var mins=City.quote(s,City.FIRM).walk
+		if mins==0: hint="已到公司门口，进门后前往工位。"
+		else: hint="现在出发，%s约 %d 分钟，预计 %s 到公司门口。"%["骑行" if City.biking(s) else "步行",mins,arrival_text(mins)]
+	elif s.pilot.health<45: hint="健康低于 45，睡眠少恢复 25 体力。滨海公园有社区门诊。"
+	elif s.energy<30 or s.mood<35: hint="公司茶水间可免费休息，海边球场也可以歇脚。"
+	elif not run.request_block(): hint="午前可按 F 看晨会急单，验收奖金直接到手。"
+	elif s.deadline: hint=run.project_brief()+"   ·   项目奖金 ¥ "+money(s.bonus)
+	elif not duty: hint="按 O 查看今日机会，外快和月薪分开结算。"
+	else: hint="每晚 20 点前完成指标可拿到当天的达标奖金。"
+	txt(hint,768,top+418,22,BLUE,1,878)
+	primary("follow_step",goal.button+"     Enter",top+465,"flag")
 
-func food_panel():
-	dialog("吃饭与休息    /    "+run.time_label(),"cup",814,948)
-	var x=dialog_x+30
-	txt("现金 ¥ %s    体力 %d    心情 %d    饱腹 %d    健康 %d"%[money(s.money),s.energy,s.mood,run.hunger(),s.pilot.health],x,top+12,24)
-	txt(run.condition_summary(),x,top+55,21,BLUE,0,883)
-	for i in 5:
+func grocery_panel():
+	var store=City.STORE+City.district(s)
+	dialog(City.STOPS[store][0]+"    /    "+run.time_label(),"cup",654,904)
+	var x=dialog_x+31
+	txt("现金 ¥ "+money(s.money),x,top+12,24,INK)
+	txt("饱腹 %d     健康 %d"%[run.hunger(),s.pilot.health],x+839,top+12,23,BLUE,2)
+	rule(top+49)
+	txt("即买即食，已计入用餐时间。",x,top+86,22,BLUE)
+	for i in 4:
 		var a=Yunfan.MEALS[i]
 		var why=run.meal_reason(i)
 		var after=mini(100,run.hunger_at(run.now_minute()+a[6])+a[2])
 		var hint="饱腹 %d → %d    体力 %+d    心情 %+d    健康 %+d"%[run.hunger(),after,mini(100-s.energy,a[3]),mini(100-s.mood,a[4]),mini(100-s.pilot.health,a[5])]
-		if why: hint=why+"    /    "+hint
-		row("eat_"+str(i),a[0]+"    ¥ %d    ·    %d 分钟"%[a[1],a[6]],hint,top+87+87*i,["cup","bolt","star","heart","heart"][i],GOLD if i==1 else LIGHT,why!="")
-	var reason=run.reason("break")
-	var rest_hint="体力 %+d    心情 %+d    饱腹 %d → %d    每天一次"%[mini(100-s.energy,18),mini(100-s.mood,15),run.hunger(),run.hunger_at(run.now_minute()+60)]
-	row("do_break","休息片刻    免费    ·    1 小时",reason if reason else rest_hint,top+522,"moon",Color("b1e4d9"),reason!="")
-	txt("饱腹每 9 分钟减 1。低于 20 工作更累，达到 65 更省力。健康低于 45 睡眠少恢复 25 体力。",768,top+625,20,BLUE,1,875)
-	button("bike","通勤目标  ·  电动车",x,top+646,410,47,PAPER,"bus")
-	button("close","继续今天",x+428,top+646,460,47,GOLD)
+		var price="¥ %d"%a[1] if a[1] else "免费"
+		var recommended=3 if s.money<8 else 1
+		row("eat_"+str(i),a[0]+"    "+price+"    ·    %d 分钟"%a[6],why if why else hint,top+125+94*i,["cup","bolt","star","heart"][i],GOLD if i==recommended else LIGHT,why!="")
+	txt("饱腹达到 65，处理工单省 4 体力。低于 20，多耗 9 体力。",768,top+509,21,BLUE,1,840)
+
+func clinic_panel():
+	dialog("滨海公园    /    社区门诊","heart",390,800)
+	var a=Yunfan.MEALS[4]
+	var why=run.meal_reason(4)
+	txt("现金 ¥ %s     健康 %d / 100"%[money(s.money),s.pilot.health],768,top+21,26,INK,1)
+	txt("健康低于 45，睡眠少恢复 25 体力。每天可看诊一次。",768,top+82,22,BLUE,1)
+	row("eat_4","门诊治疗   ¥ %d   ·   %d 分钟"%[a[1],a[6]],why if why else "健康 %d → %d"%[s.pilot.health,mini(100,s.pilot.health+a[5])],top+147,"heart",GOLD,why!="")
 
 func bike_panel():
 	dialog("通勤目标   /   第一辆电动车","bus",525,796)
@@ -135,7 +152,7 @@ func bike_panel():
 	var owned=s.pilot.bike
 	var gap=Yunfan.BIKE_PRICE-s.money
 	var label="已拥有" if owned else ("还差 "+money(gap)+" 元" if gap>0 else "确认购买")
-	button("food","返回",x,y+315,250,64)
+	button("bag","返回背包",x,y+315,250,64)
 	button("buy_bike",label,x+270,y+315,455,64,GOLD,"coin",owned or gap>0)
 
 func shift_piece(lane:int,i:int,x:float,y:float):
@@ -255,9 +272,9 @@ func payout_panel():
 func pilot_guide():
 	dialog("云帆科技   /   入职手册","book",668,896)
 	var lines=[
-		["任务","按 J 看下一步，按 M 去公司。11 点前打卡，每天交付 3 份。"],
+		["任务","J 查看任务。11 点前打卡，每天交付 3 份。按 M 找地点，公交站乘车。"],
 		["上班","工单按顺序点，完成 2 单可收工，Esc 可退出。功能开发每天一次。"],
-		["生活","L 用餐休息。体力低于 30 多做 1 单，心情达到 75 多得 4 绩效。"],
+		["生活","便利店即买即食，茶水间休息，滨海公园看诊。电动车在背包中购买。"],
 		["外快","每天选一种。夜市亲自备餐，跑单要去指定地点签收。"],
 		["账单","2 日还款，4 日交租，6 日再还，7 日发薪。逾期宽限两天。"],
 		["周转","按 B 查账，每月在预支和短借中二选一。"],

@@ -49,6 +49,7 @@ func services():
 			txt("每升一级获得 2 点，每项上限 6 点。",768,top+418,21,BLUE,1)
 			primary("profile","返回人物",top+444)
 		"map": city_map()
+		"station": station_panel()
 		"bus": bus_panel()
 		"bag":
 			dialog("我的背包   /   生活用品","case",518,742)
@@ -57,7 +58,8 @@ func services():
 				var owned=item[0] in s.upgrades
 				row("sell"+str(i),item[1]+("   ·   已拥有" if owned else "   ·   未购入"),"出售回收 %d 元，立即失去加成"%int(item[2]*0.6) if owned else item[3],top+i*92,["bolt","book","home"][i],LIGHT,not owned)
 			txt("已购用品可点击变现，回收价为原价的 60%。",768,top+294,21,BLUE,1)
-			primary("shop","前往商店",top+330,"coin")
+			if pilot(): duo("shop","家具商店","bike","通勤 · 电动车",top+330)
+			else: primary("shop","前往商店",top+330,"coin")
 		"sidejob":
 			dialog("兼职大厅   /   即时结算","coin",586,770)
 			row("cafe_route","咖啡馆顶班","在梧桐里上班   ·   前往咖啡馆   ·   报酬 %d 元"%(-run.action("side")[2]),top,"cup",LIGHT,s.side)
@@ -103,11 +105,10 @@ func phone_panel():
 	txt(run.pressure().label+"   /   7 日发薪",557,221,21,LIGHT,0,420)
 	var apps=[
 		["jobs","招聘","case","ffd480"],["sidejob","接单","cup","ffae99"],["bank","银行","coin","95ddc6"],
-		["today","今日","flag","8dd4e9"],["profile","人物","star","fac689"],["ledger","账本","book","c5bde4"],
-		["map","出行","pin","b3dec3"],["harbor","海湾街","home","ffbbb0"],["goals","目标","star","99d8f3"]]
-	for i in 9:
+		["today","今日机会","flag","8dd4e9"],["ledger","账本","book","c5bde4"],["goals","成就","star","99d8f3"]]
+	for i in apps.size():
 		var x=614+(i%3)*154
-		var y=323+int(i/3.0)*133
+		var y=362+int(i/3.0)*176
 		var app=apps[i]
 		var on=hit(app[0],x-60,y-47,120,123)
 		if on: y-=4
@@ -144,7 +145,7 @@ func month_panel():
 	primary("read","进入新月份" if s.unread else "返回银行",top+550,"sun")
 
 func work_panel():
-	dialog(run.firm()[0]+"   /   "+run.title()+(" · 试用" if s.trial else ""),"case",768 if pilot() and s.clocked else 698,780)
+	dialog(run.firm()[0]+"   /   "+run.title()+(" · 试用" if s.trial else ""),"case",698,780)
 	txt("今日交付 %d / %d"%[s.done,run.target()],dialog_x+34,top+13,26,GREEN if s.paid else INK)
 	txt("本月应发 ¥ "+money(run.accrued()),dialog_x+747,top+13,26,GREEN,2)
 	rule(top+50)
@@ -185,10 +186,6 @@ func work_panel():
 	txt("绩效 %d    专业 %d    口碑 %d"%[s.xp,s.skill,s.rep],dialog_x+32,top+539,22,GREEN)
 	var label="晨会急单" if not run.request_block() else ("处理消息" if not run.office_block("news") else "部门动态")
 	button("brief" if not run.request_block() else "staff",label+"   F",dialog_x+440,top+511,308,54,GOLD,"flag")
-	if pilot():
-		button("food","吃饭休息   L",dialog_x+30,top+580,207,56,LIGHT,"cup")
-		button("mission","今日任务   J",dialog_x+249,top+580,203,56,PAPER,"note")
-		txt("心情 %d   饱腹 %d   体力 %d"%[s.mood,run.hunger(),s.energy],dialog_x+747,top+608,21,RED if s.mood<35 or s.energy<30 or run.hunger()<20 else BLUE,2,282)
 
 func sprint_panel():
 	dialog(["核对工单","校对色号","核对凭证"][s.firm]+"    /    限时攻坚","star",528,800,false)

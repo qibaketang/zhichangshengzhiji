@@ -85,6 +85,15 @@ func clock_and_save():
 	r.advance(0.02)
 	check(r.s.hour==22,"630 seconds")
 
+func office_meal(r,item:int) -> bool:
+	var stop=City.STORE+City.district(r.s)
+	r.spend_minutes(City.quote(r.s,stop).walk)
+	City.doorstep(r.s,stop)
+	var bought=r.eat(item)
+	r.spend_minutes(City.quote(r.s,City.FIRM).walk)
+	office(r)
+	return bought
+
 func decisions():
 	var r=fresh()
 	office(r)
@@ -97,7 +106,7 @@ func decisions():
 	check(r.draw_salary() and not r.borrow() and r.accrued()==585,"advance lock")
 	r.s.hour=17
 	var before_meal=r.s.money
-	check(r.eat(1),"eat")
+	check(not r.eat(1) and office_meal(r,1),"lunch requires walking to shop")
 	finish(r,"late")
 	check(r.s.money==before_meal-22+125+24,"overtime and bonus")
 	r=fresh()
@@ -105,7 +114,9 @@ func decisions():
 	check(r.salary_limit()==450 and r.borrow() and not r.draw_salary() and not r.borrow(),"bridge lock")
 	check(r.s.period.bridge==480,"maturity")
 	r=fresh()
-	check(not r.eat(1) and r.eat(0) and r.s.money==712 and r.s.pilot.food_cost==8,"meal location and spending")
+	check(not r.eat(1) and not r.eat(0) and not r.eat(4),"no purchases at apartment door")
+	City.doorstep(r.s,City.STORE)
+	check(r.eat(0) and r.s.money==712 and r.s.pilot.food_cost==8,"meal location and spending")
 	r.s.money=0
 	r.s.pilot.base=0
 	check(r.eat(3) and not r.eat(3),"emergency meal")
@@ -165,13 +176,13 @@ func week(seed_value:int,route:int):
 	for day in range(1,8):
 		if day<=5:
 			office(r)
-			if r.hunger()<45: r.eat(1 if s.money>=22 else (0 if s.money>=8 else 3))
+			if r.hunger()<45: office_meal(r,1 if s.money>=22 else (0 if s.money>=8 else 3))
 			if route==1 and day==1: r.accept_request("solo")
 			finish(r,"quiz")
 			finish(r,"regular")
 			if route==1 and day==1: finish(r,"team")
 			if route>0:
-				if r.hunger()<44: r.eat(1 if s.money>=22 else 0)
+				if r.hunger()<44: office_meal(r,1 if s.money>=22 else 0)
 				if day==3: r.draw_salary()
 				if route==2 and day==3: r.decide("news",1)
 				if s.energy<35: r.perform("break")
@@ -207,12 +218,14 @@ func goals_and_needs():
 	check(r.next_step().id=="work" and r.next_step().title.contains("0 / 3"),"track delivery")
 	var cost=r.action("regular")[3]
 	r.s.pilot.base=18
-	check(r.action("regular")[3]==cost-9 and r.next_step().id=="food","hunger penalty and food prompt")
+	check(r.action("regular")[3]==cost-9 and r.next_step().id=="work","low food need not replace job")
+	r.s.pilot.base=0
+	check(r.next_step().id=="supply" and not r.eat(0),"blocked work suggests route only")
 	r.s.pilot.base=65
 	check(r.action("regular")[3]==cost+4,"satiated discount")
 	r.s.energy=29
 	r.s.mood=34
-	check(r.next_step().id=="food" and r.order_count(180)==5 and r.morale_bonus()==-3,"tired and low morale")
+	check(r.next_step().id=="work" and r.order_count(180)==5 and r.morale_bonus()==-3,"tired and low morale")
 	r.perform("break")
 	check(r.s.energy==47 and r.s.mood==49 and r.order_count(180)==4 and r.reason("break")!="","free rest once")
 	r.s.mood=75
@@ -237,6 +250,39 @@ func goals_and_needs():
 	check(r.next_step().id!="work","no office quota on weekend")
 	r.s.firm=-1
 	check(r.next_step().id=="jobs","re-employment")
+
+func local_services():
+	for i in 4:
+		var r=fresh()
+		r.s.money=1
+		r.s.day=6
+		r.s.hour=11
+		r.s.minute=4.0
+		r.s.pilot.health=72
+		r.s.pilot.base=0
+		r.s.prepaid=600
+		r.s.period.rent=1250
+		r.s.base_pay=3070
+		check(r.next_step().id=="finance" and r.next_step().title.contains("399"),"cash gap outranks food reminder")
+		City.arrive_station(r.s,i)
+		check(not r.eat(3) and r.s.money==1 and r.hunger()==0,"no aid at bus pole")
+		var destination=City.nearest_store(r.s)
+		var walk=City.quote(r.s,destination)
+		check(walk.walk_ok and destination==City.STORE+i,"walk from station to district store")
+		r.spend_minutes(walk.walk)
+		City.doorstep(r.s,destination)
+		check(r.eat(3) and r.hunger()==52 and r.s.money==1,"low cash rescue")
+		check(not r.eat(3) and not r.eat(4),"aid once and no medical services at shop")
+		r.s.money=200
+		City.doorstep(r.s,City.CLINIC)
+		check(not r.eat(0) and r.eat(4) and r.s.pilot.health>72 and not r.eat(4),"clinic location and limit")
+		for j in 4:
+			City.doorstep(r.s,City.STORE+j)
+			check(r.meal_reason(0)=="","purchase at shop")
+			r.s.pos.x+=111
+			check(not r.eat(0),"shop range")
+			r.s.zone="home"
+			check(not r.eat(0) and not r.eat(3),"indoor overlap ignored")
 
 func integration():
 	var game=load("res://main.tscn").instantiate()
@@ -291,6 +337,7 @@ func start():
 	await process_frame
 	clock_and_save()
 	goals_and_needs()
+	local_services()
 	decisions()
 	for seed_value in range(1,25):
 		for route in 3: week(seed_value,route)

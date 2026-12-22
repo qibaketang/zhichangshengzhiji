@@ -132,7 +132,9 @@ func start():
 	game.City.doorstep(game.s,0)
 	game.open_map(7)
 	await shot("transit")
-	game.activate("ride_route")
+	game.City.arrive_station(game.s,0)
+	game.activate("station")
+	game.activate("ride_3")
 	game.bus_clock=0.57
 	await shot("bus")
 	game.activate("arrive")

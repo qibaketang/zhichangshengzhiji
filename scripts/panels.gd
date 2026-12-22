@@ -12,7 +12,8 @@ func panels():
 		"shift": shift_panel()
 		"shift_pause": shift_pause_panel()
 		"payout": payout_panel()
-		"food": food_panel()
+		"grocery": grocery_panel()
+		"clinic": clinic_panel()
 		"bike": bike_panel()
 		"staff": staff_panel()
 		"brief": brief_panel()
@@ -28,7 +29,7 @@ func panels():
 			rule(top+120)
 			txt("2 日还 %d，4 日交租 %d，6 日再还 %d。"%[run.scheduled(2)[2],run.plan()[3],run.plan()[5]-run.scheduled(2)[2]],x,top+162,27)
 			txt("每天花 %d 元。工资 7 日才到账，可以预支或赚外快。"%run.scheduled(1)[1],x,top+221,23,BLUE)
-			txt("按 A / D 沿街走，O 找机会，M 选地点步行或乘车。",x,top+266,23,BLUE)
+			txt("A / D 沿街走，O 找机会，M 查地图。到公交站乘车。",x,top+266,23,BLUE)
 			duo("today","先看机会","jobs","查看招聘",top+314)
 			button("close","我想先逛逛",626,top+384,284,49)
 		"jobs": hiring_panel()
@@ -77,6 +78,12 @@ func panels():
 		"cafe","lounge","desk","sofa":
 			var cafe=panel=="cafe"
 			var lounge=panel=="lounge"
+			if pilot() and lounge:
+				dialog("办公室   /   茶水间","cup",360,711)
+				txt("体力 %d    心情 %d    饱腹 %d"%[s.energy,s.mood,run.hunger()],768,top+20,24,BLUE,1)
+				var why=run.reason("break")
+				row("do_break","休息片刻    免费   ·   1 小时",why if why else "体力 +18    心情 +15    每天一次",top+89,"moon",GOLD,why!="")
+				return
 			dialog({"cafe":"海风咖啡馆","lounge":"办公室 · 茶水间","desk":"书桌 · 下班计划","sofa":"客厅 · 休闲时光"}[panel],"cup" if cafe or lounge else "home",454 if cafe or lounge else 364,690)
 			if cafe or lounge:
 				action_row("coffee",top,"cup")
@@ -148,7 +155,7 @@ func panels():
 				duo("preview_end","回到标题","survival","再试一种办法",top+215)
 				primary("today","继续体验 · 今日机会",top+298)
 				return
-			dialog("第 %d 天 · "%s.day+Career.DAYS[run.weekday()],"sun",456,798,false)
+			dialog("第 %d 天 · "%s.day+Career.DAYS[run.weekday()],"sun",456,798,pilot())
 			txt(run.report,768,top+16,24,INK,1,690)
 			txt("昨日"+run.note,768,top+71,23,BLUE,1,690)
 			var tip="周末不用交付，进修或兼职吧。" if run.weekend() else ("今天记得去工位打卡。" if s.firm>=0 else "新的一天，去看看招聘吧。")
@@ -157,7 +164,7 @@ func panels():
 			if run.overdue(): tip="尚欠 %d 元，第 %d 天结束前补齐。"%[run.overdue(),s.deadline_cash]
 			txt(tip,768,top+128,24,RED if run.overdue() else GREEN,1,733)
 			txt(s.day_log+("    健康 %+d    饱腹 %d"%[s.pilot.last_health,run.hunger()] if pilot() else ""),768,top+183,23,INK,1,735)
-			if pilot(): duo("close","自由活动","mission","查看今日任务   J",top+244)
+			if pilot(): primary("mission","查看今日任务",top+244,"flag")
 			else: duo("close","开始新的一天","today","今日机会 · "+run.city_name(),top+244)
 		_: auxiliary()
 
@@ -179,7 +186,7 @@ func auxiliary():
 			dialog("晴湾生活指南","note",616,820)
 			var help=[
 				["移动","街上按 A / D 或左右键，Shift 跑，走到街口自动换街。"],
-				["操作","按 E 互动，M 选地点。步行不花钱，乘车按距离计费。"],
+				["操作","按 E 互动，M 选地点。公交站上车，每站 2 元。"],
 				["入职","16:00 前面试，11:00 前打卡，20:00 前交付。"],
 				["晋升","办公室按 F 找同事、接急单。到会议桌申请晋升。"],
 				["作息","体力不足时去茶水间。心情低于 15 需要先放松。"],

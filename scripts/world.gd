@@ -16,7 +16,7 @@ const HOME=[
 var dest=-1
 var target_pos=Vector2.ZERO
 func spots() -> Array:
-	if City.street(s): return City.LOCAL[City.district(s)]
+	if City.street(s): return City.locations(s,City.district(s))
 	return OFFICE if s.zone=="office" else HOME
 func allowed(p:Vector2) -> Vector2:
 	return run.crowd.constrain(p)
@@ -133,6 +133,9 @@ func panorama():
 	var width=City.WIDTH[i]
 	street_art(i,Rect2(-scroll,City.TOP[i],width,width/3.0))
 	street_effects(i,scroll)
+	if pilot():
+		shopfront(City.STORE+i,scroll)
+		if i==City.STOPS[City.CLINIC][2]: shopfront(City.CLINIC,scroll)
 	bus_stop(i,scroll)
 	var near=street_near()
 	for j in 4:
@@ -149,8 +152,8 @@ func panorama():
 	if auto_walk and route_stop<0:
 		var x=route_end-City.along(i,0)-scroll
 		if x>10 and x<1526: draw_arc(Vector2(x,hero.y),12,0,TAU,10,LIGHT,3)
-	for j in City.LOCAL[i].size():
-		sign_board(City.LOCAL[i][j],j,scroll,near)
+	for j in City.locations(s,i).size():
+		sign_board(City.locations(s,i)[j],j,scroll,near)
 	if not panel: street_controls(i,near,scroll)
 
 func scenery():

@@ -1,5 +1,6 @@
 extends SceneTree
 const City=preload("res://scripts/data/city.gd")
+const Yunfan=preload("res://scripts/yunfan.gd")
 const Career=preload("res://scripts/career.gd")
 var game
 var checks=0
@@ -33,8 +34,8 @@ func start():
 	root.add_child(game)
 	game.started=true
 	var doors=["","cafe","offer","offer","offer","court","delivery","market","books"]
-	for a in City.STOPS.size():
-		for b in City.STOPS.size():
+	for a in City.STORE:
+		for b in City.STORE:
 			fresh(a)
 			var q=City.quote(game.s,b)
 			var start=game.s.money
@@ -46,18 +47,11 @@ func start():
 			check(City.distance(game.s,b)<0.02,"walk position "+tag)
 			check(game.s.money==start,"free walk "+tag)
 			check(absf((game.s.hour-8)*60+game.s.minute-q.walk)<0.03,"walking clock "+tag)
-			if not q.ride_ok: continue
 			fresh(a)
 			game.open_map(b)
-			game.activate("ride_route")
-			check(game.panel=="bus","ride "+tag)
-			var state=game.s.duplicate(true)
-			game.activate("ride_route")
-			game.activate("arrive")
-			check(City.distance(game.s,b)<0.02 and game.panel==doors[b],"ride destination "+tag)
-			check(game.s.money==start-q.fare and game.s.minute==q.ride,"charged once "+tag)
-			var restored=Career.new()
-			check(restored.load_state(state) and restored.s.money==start-q.fare and City.distance(restored.s,b)<0.02,"ride saved "+tag)
+			var untouched=game.s.duplicate(true)
+			game.activate("ride_"+str(City.STOPS[b][2]))
+			check(game.panel=="map" and game.s==untouched,"no door to door transit "+tag)
 	fresh(0)
 	for i in 3:
 		game.s.pos.x=City.WIDTH[i]-City.MARGIN-2
@@ -86,33 +80,57 @@ func start():
 	var loaded=Career.new()
 	check(loaded.load_state(saved) and loaded.s.pos==game.s.pos and loaded.s.zone==game.s.zone,"save mid street")
 	for i in 4:
-		fresh(City.LOCAL[i][0])
-		game.activate("station")
-		follow()
-		check(game.panel=="map" and City.at_station(game.s),"station map")
-		var q=City.quote(game.s,0)
-		check(q.fare==1+ceili(q.walk/10.0),"station discount")
+		for j in 4:
+			fresh(City.LOCAL[i][0])
+			var approach=City.station_walk(game.s)
+			var funds=game.s.money
+			game.open_map(0)
+			game.activate("station")
+			follow()
+			check(game.panel=="station" and City.at_station(game.s) and game.s.minute==approach.walk,"walk to station")
+			var q=City.bus_quote(game.s,j)
+			game.activate("ride_"+str(j))
+			if i==j:
+				check(game.panel=="station" and funds==game.s.money,"same station rejected")
+				continue
+			check(game.panel=="bus" and q.fare==2*absi(j-i) and q.minutes==6*absi(j-i),"hop price")
+			var state=game.s.duplicate(true)
+			game.activate("ride_"+str(j))
+			game.activate("arrive")
+			game.activate("arrive")
+			check(game.panel=="" and City.district(game.s)==j and City.at_station(game.s) and game.street_near()==-1,"street after ride")
+			check(game.s.money==funds-q.fare and game.s.minute==approach.walk+q.minutes,"charged once")
+			var restored=Career.new()
+			check(restored.load_state(state) and restored.s==game.s and City.at_station(restored.s),"fare and landing saved together")
 	fresh(0)
 	game.s.money=0
-	game.open_map(8)
+	City.arrive_station(game.s,0)
+	game.activate("interact")
 	var old=game.s.duplicate(true)
-	game.activate("ride_route")
-	check(old==game.s and game.panel=="map","no funds")
+	game.activate("ride_3")
+	check(old==game.s and game.panel=="station","no funds")
 	game.s.money=1500
 	game.s.hour=21
 	game.s.minute=59
 	old=game.s.duplicate(true)
-	game.activate("ride_route")
+	game.activate("ride_1")
+	check(old==game.s and game.panel=="station","too late for bus")
+	game.open_map(8)
 	game.activate("walk_route")
-	check(old==game.s and game.panel=="map","too late")
+	check(old==game.s and game.panel=="map","too late for walk")
 	fresh(0)
 	game.selected=1
 	game.chosen_job="dev"
 	game.sign_offer()
 	check(game.s.zone=="lane" and game.panel=="map" and game.destination==3,"remote signature")
-	game.activate("ride_route")
+	game.activate("station")
+	follow()
+	game.activate("ride_1")
 	game.activate("arrive")
-	check(game.s.zone=="office","enter employer")
+	check(City.at_station(game.s) and not game.auto_walk and game.panel=="","no automatic entry")
+	game.walk_to(1)
+	follow()
+	check(game.s.zone=="office","walk to employer")
 	game.enter_place(3)
 	check(game.s.zone=="town" and game.street_near()==1,"office exit")
 	game.enter_place(1)
@@ -131,5 +149,45 @@ func start():
 		data.pos=Vector2(location[1],location[2])
 		var upgraded=Career.new()
 		check(upgraded.load_state(data) and upgraded.s.version==6 and City.distance(upgraded.s,location[3])<1 and data.version==4,"old district")
+	for i in 4:
+		game.run=Yunfan.new(8)
+		game.run.begin()
+		game.s=game.run.s
+		game.s.speed=0
+		game.s.pilot.base=0
+		game.s.day=6
+		game.s.hour=11
+		game.s.minute=4.0
+		game.s.money=1
+		game.s.pilot.health=72
+		game.s.period.rent=1250
+		game.s.prepaid=600
+		game.s.base_pay=3070
+		City.arrive_station(game.s,i)
+		game.show_panel("")
+		game.activate("mission")
+		game.activate("follow_step")
+		check(game.panel=="finance" and game.s.money==1,"preview advance without taking it")
+		game.activate("close")
+		game.activate("eat_3")
+		check(not game.run.hunger(),"no remote food")
+		game.activate("map")
+		check(game.destination==City.STORE+i,"nearest store")
+		game.activate("walk_route")
+		follow()
+		check(game.panel=="grocery" and City.at_place(game.s,City.STORE+i),"arrive on foot")
+		game.activate("eat_3")
+		check(game.panel=="" and game.run.hunger()==52 and game.s.money==1,"emergency meal")
+		game.activate("interact")
+		game.activate("eat_3")
+		check(game.s.pilot.meals==1,"no duplicate emergency meal")
+		game.s.money=150
+		game.activate("close")
+		game.open_map(City.CLINIC)
+		game.activate("walk_route")
+		follow()
+		check(game.panel=="clinic","physical clinic entrance")
+		game.activate("eat_4")
+		check(game.s.money==55 and game.s.pilot.health==97,"clinic charged at site")
 	print("STREET CHECKS ",checks," FAILURES ",failed)
 	quit(1 if failed else 0)

@@ -20,7 +20,8 @@ var route_stop=-1
 var route_end=0.0
 var finish_time=0.0
 var destination=0
-var boarding=false
+var signed_route=false
+var ride_to=0
 var ride_from=0
 var bus_clock=0.0
 var bus_cost=0
@@ -31,7 +32,7 @@ func street_camera() -> float:
 	return roundf(clampf(s.pos.x-768,0,City.WIDTH[City.district(s)]-1536))
 
 func street_near() -> int:
-	var stops=City.LOCAL[City.district(s)]
+	var stops=City.locations(s,City.district(s))
 	for i in stops.size():
 		if absf(s.pos.x-City.STOPS[stops[i]][3])<=110: return i
 	return -1
@@ -41,6 +42,7 @@ func street_target(index:int,x:float,stop:int=-1):
 	route_stop=stop
 	route_end=City.along(index,clampf(x,City.MARGIN,City.WIDTH[index]-City.MARGIN))
 	if stop>=0: finish_time=s.hour*60+s.minute+City.quote(s,stop).walk
+	elif stop==STATION: finish_time=s.hour*60+s.minute+City.station_walk(s).walk
 
 func walk_street(stop:int):
 	var place=City.STOPS[stop]
@@ -87,11 +89,9 @@ func street_tick(dt:float,axis:float,running:bool):
 	else: run.advance(dt)
 	if auto_walk and absf(new_x-route_end)<0.01:
 		auto_walk=false
-		if route_stop==STATION: arrived=STATION_ID
-		elif route_stop>=0:
-			# Match the rounded-up minute on the ticket, even at low frame rates.
+		if route_stop==STATION or route_stop>=0:
 			run.spend_minutes(maxf(0,finish_time-s.hour*60-s.minute))
-			arrived=City.LOCAL[i].find(route_stop)
+			arrived=STATION_ID if route_stop==STATION else City.locations(s,i).find(route_stop)
 		route_stop=-1
 
 func street_art(index:int,rect:Rect2):
@@ -127,13 +127,114 @@ func street_effects(i:int,scroll:float):
 				fill(x-4*k-4,y-h,4,3,LIGHT)
 				fill(x+4*k,y-h,4,3,LIGHT)
 
+# Street kiosks sit behind the footpath, aligned to the same doors as the map.
+func shopfront(stop:int,scroll:float):
+	var place=City.STOPS[stop]
+	var x=place[3]-scroll
+	if x< -182 or x>1718: return
+	var clinic=stop==City.CLINIC
+	var tint=Color("5196bf") if clinic else [Color("229c89"),Color("2364a1"),Color("429c72"),Color("cf573f")][place[2]]
+	var night=s.hour>=18
+	draw_set_transform(Vector2(round(x),City.FEET[place[2]]-49),0,Vector2(3,3))
+	# Pavement shadow, tiled sill, lit shop window and an inset entrance.
+	slab(-52,-4,111,10,Color("281e4259"),3)
+	slab(-46,-3,96,6,Color("30193286"),2)
+	for j in 7:
+		fill(43+j,-71+j,2,70-j,INK)
+		fill(43+j,-69+j,1,66-j,Color("915b52"))
+		fill(43+j,-66+j,1,2,tint)
+	for j in 6: fill(45,-42+j*7,5,1,Color("52384a"))
+	fill(-45,-70,90,70,INK)
+	fill(-43,-68,86,66,Color("e7b683"))
+	fill(-42,-66,84,60,Color("fff1c4"))
+	for j in 9:
+		fill(-43,-46+j*5,86,1,Color("ad6d504f"))
+		fill(-43,-45+j*5,86,1,Color("fffdeb80"))
+	fill(-43,-5,86,3,Color("704554"))
+	fill(-39,-57,49,47,INK)
+	fill(-37,-54,45,42,Color("ffd28a") if night else Color("466583"))
+	if clinic:
+		fill(-36,-53,43,34,Color("98c7ce"))
+		for j in 7: fill(-36,-52+4*j,43,1,Color("d3f2de"))
+		fill(-25,-47,22,22,LIGHT)
+		fill(-18,-44,8,16,tint)
+		fill(-22,-40,16,8,tint)
+	else:
+		for j in 3:
+			var y=-16-11*j
+			fill(-37,y,45,2,Color("ffda94"))
+			for k in 6:
+				var h=5+((k*2+j)%4)
+				var c=[Color("ed7554"),GOLD,Color("8acabb"),Color("a48cd5"),Color("ebe5b8")][(k+j*3)%5]
+				fill(-35+k*7,y-h,5,h,c)
+				fill(-34+k*7,y-h,3,1,LIGHT)
+				fill(-35+k*7,y-4,5,2,Color("ffffdc"))
+				fill(-31+k*7,y-h,1,h,Color("47234966"))
+				fill(-35+k*7,y,4,1,LIGHT)
+		for j in 15:
+			fill(-36+j,-27-j,3,6,Color("b4efff44"))
+			fill(-9+j,-29-j,1,4,Color("b4efff40"))
+		fill(-37,-54,45,9,Color("241b3941"))
+		if night: fill(-38,-44,47,34,Color("ffc65129"))
+	fill(-16,-55,2,43,INK)
+	fill(-39,-10,49,2,tint)
+	fill(-39,-10,49,1,LIGHT)
+	fill(-40,-8,51,1,Color("614555"))
+	fill(13,-57,26,55,INK)
+	fill(15,-55,22,51,Color("306079"))
+	fill(17,-51,18,33,Color("efb668") if night else Color("75a7b4"))
+	for j in 10: fill(17+j,-34-j,2,6,Color("ddfcfd62"))
+	fill(17,-50,18,2,Color("34618b"))
+	fill(32,-49,2,26,Color("c0f4ff80"))
+	fill(18,-22,16,2,tint)
+	fill(16,-31,2,9,GOLD)
+	fill(20,-13,12,6,tint)
+	fill(11,-3,31,3,Color("ae8273"))
+	fill(10,0,33,2,INK)
+	fill(-48,-74,96,13,INK)
+	fill(-46,-72,92,9,tint)
+	fill(-46,-72,92,2,Color("ffffff8e"))
+	fill(-42,-68,83,2,LIGHT)
+	fill(-46,-65,92,2,Color("12284369"))
+	for j in 3: fill(-16+j*11,-70,6,4,INK)
+	for j in 3: fill(-15+j*11,-70,4,3,GOLD if night else LIGHT)
+	# Canvas awning and scalloped valance.
+	for k in 12:
+		var px_x=-48+k*8
+		var c=tint if k%2==0 else LIGHT
+		fill(px_x,-63,8,13,INK)
+		fill(px_x,-62,8,8,c)
+		slab(px_x,-55,8,5,c,1)
+		fill(px_x+1,-53,6,3,Color("3b24503d"))
+		fill(px_x,-62,1,9,Color("413f603d"))
+		fill(px_x+1,-61,6,2,Color("ffffff45"))
+		fill(px_x,-55,8,1,Color("21203c46"))
+		fill(px_x+1,-50,6,1,INK)
+	fill(-43,-49,86,3,Color("42254155"))
+	fill(-48,-5,17,5,INK)
+	fill(-47,-15,15,12,Color("bf6c46"))
+	fill(-48,-16,17,4,Color("ed9961"))
+	fill(-45,-11,3,7,Color("f7af59"))
+	fill(-35,-12,3,9,Color("9b4941"))
+	for j in 11:
+		var px_x=-51+(j*7)%16
+		var py=-21-(j*3)%8
+		slab(px_x,py,6,8,Color("7dbc51") if j%2 else Color("236658"),2)
+		fill(px_x+1,py+1,3,2,Color("d4ed75"))
+	if night:
+		fill(-45,-48,89,45,Color("2b1c6e2b"))
+		fill(-38,-48,47,2,Color("fff0ac"))
+	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
+
 func sign_board(stop:int,local:int,scroll:float,near:int):
 	var p=City.STOPS[stop]
 	var x=p[3]-scroll
 	var w=84+p[0].length()*24
 	var y=390 if p[2]!=0 else 406
+	if stop>=City.STORE: y=City.FEET[p[2]]-315
 	var on=panel==""
-	var hover=on and hit("go"+str(local),p[4]-scroll,213,p[5]-p[4],City.FEET[p[2]]-265)
+	var hit_top=y-28 if stop>=City.STORE else 213
+	var hover=on and hit("go"+str(local),p[4]-scroll,hit_top,p[5]-p[4],City.FEET[p[2]]-hit_top-52)
 	if x<w/2-20 or x>1556-w/2: return
 	if on and hit("go"+str(local),x-w/2,y-28,w,60): hover=true
 	var active=hover or near==local or (auto_walk and stop==route_stop)
@@ -162,35 +263,30 @@ func bus_stop(i:int,scroll:float):
 		fill(x-9,y-109+k*18,25,3,Color("91a7bc"))
 	box(x-58,y-188,116,59,GOLD if hover else NAVY,hover,3)
 	icon("bus",x,y-158,3)
-	if hover or City.at_station(s):
-		slab(x-113,y-235,226,39,NAVY)
-		txt("快线站  ·  省 2 元",x,y-215,20,GOLD,1,203)
+	var active=hover or City.at_station(s) or route_stop==STATION
+	slab(x-86,y-232,172,39,GOLD if active else NAVY)
+	txt(City.NAMES[i]+"站",x,y-213,21,INK if active else LIGHT,1,162)
+	if panel=="": hit("station",x-86,y-232,172,43)
 
 func street_controls(i:int,near:int,scroll:float):
 	var west=scroll<3 and i>0
 	var east=scroll>=City.WIDTH[i]-1539 and i<3
 	if west: button("west","<  "+City.NAMES[i-1],19,486,162,51,PAPER)
 	if east: button("east",City.NAMES[i+1]+"  >",1355,486,162,51,PAPER)
-	var hint="A / D 左右走     Shift 跑步     M 地图"
+	var hint="A / D 左右走     Shift 跑步"
 	if auto_walk and route_stop>=0:
-		hint="前往 "+City.STOPS[route_stop][0]+"   ·   还要 %d 分钟"%City.quote(s,route_stop).walk
-	elif City.at_station(s): hint="E  在站乘车    ·    票价减 2 元"
-	elif near>=0: hint="E  进入 "+City.STOPS[City.LOCAL[i][near]][0]+"    ·    M  地图"
+		hint="前往 "+City.STOPS[route_stop][0]+"   ·   "+arrival_text(City.quote(s,route_stop).walk)+" 到达"
+	elif auto_walk and route_stop==STATION: hint="前往 "+City.NAMES[i]+"站"
+	elif City.at_station(s): hint="E   查看公交线路"
+	elif near>=0: hint="E   进入 "+City.STOPS[City.locations(s,i)[near]][0]
 	elif s.pos.x<95 and i==0: hint="已到西端，向右走前往商务街"
 	elif s.pos.x>City.WIDTH[i]-95 and i==3: hint="已到东端，向左走返回滨海公园"
-	var hover=hit("map",455,742,550,53)
-	box(455,742,550,53,NAVY,hover)
-	txt(City.NAMES[i],482,768,23,GOLD)
-	var line=614
-	fill(line,766,358,5,BLUE)
-	for j in City.LOCAL[i]:
-		var x=line+roundf(358.0*City.STOPS[j][3]/City.WIDTH[i])
-		slab(x-6,762,13,13,LIGHT,3)
-	var px_x=line+roundf(358.0*s.pos.x/City.WIDTH[i])
-	icon("pin",px_x,766,2)
-	slab(486,802,484,40,Color("161730e6"))
-	txt(hint,728,821,21,LIGHT,1,465)
-	if near>=0 or City.at_station(s): hit("interact",486,802,484,40)
+	var can_act=not auto_walk and (near>=0 or City.at_station(s))
+	var hover=can_act and hit("interact",501,785,532,53)
+	slab(501,785,532,53,NAVY if hover else Color("171933ed"),6)
+	txt(City.NAMES[i],522,811,21,GOLD)
+	fill(633,797,2,28,BLUE)
+	txt(hint,830,811,21,GOLD if hover else LIGHT,1,376)
 
 func arrival_text(minutes:int) -> String:
 	var at=s.hour*60+int(s.minute)+minutes
@@ -200,60 +296,82 @@ func city_map():
 	dialog("晴湾市    /    街区地图","pin",756,1356)
 	var here=City.district(s)
 	var x=dialog_x+29
-	var y=top+58
+	var y=top+52
 	var q=City.quote(s,destination)
 	var dest=City.STOPS[destination]
-	txt("所在街区   "+City.NAMES[here]+"     "+run.time_label(),x+4,top+15,25)
-	txt("现金 ¥ "+money(s.money),x+1293,top+15,25,GREEN,2)
+	var mode="骑行" if City.biking(s) else "步行"
+	txt("当前   "+City.NAMES[here]+"     "+run.time_label(),x+4,top+14,24)
+	txt("到公交站后可选择下车站点",x+1293,top+14,21,BLUE,2)
 	for i in 4:
 		var dx=x+328*i
-		box(dx,y,313,369,NAVY,i==here)
-		street_art(i,Rect2(dx+8,y+8,297,99))
-		txt(City.NAMES[i],dx+17,y+136,24,LIGHT)
-		if i==here: txt("所在位置",dx+295,y+136,20,GOLD,2)
-		fill(dx+7,y+171,299,5,BLUE)
-		if i!=0: fill(dx-22,y+171,29,5,INK)
-		for j in City.LOCAL[i]:
+		box(dx,y,313,397,NAVY,i==here)
+		street_art(i,Rect2(dx+8,y+8,297,91))
+		txt(City.NAMES[i],dx+17,y+124,24,LIGHT)
+		if i==here: txt("所在位置",dx+295,y+124,20,GOLD,2)
+		fill(dx+7,y+158,299,5,BLUE)
+		if i!=0: fill(dx-22,y+158,29,5,INK)
+		var entries=City.locations(s,i)
+		for j in entries:
 			var p=City.STOPS[j]
 			var sx=dx+16+roundf(281.0*p[3]/City.WIDTH[i])
-			slab(sx-6,y+167,13,13,GOLD if j==destination else LIGHT,2)
+			slab(sx-6,y+154,13,13,GOLD if j==destination else LIGHT,2)
 			var label=p[0]+("  ·  任职" if s.firm>=0 and j==s.firm+City.FIRM else "")
-			button("stop_"+str(j),label,dx+12,y+195+City.LOCAL[i].find(j)*56,289,47,GOLD if j==destination else PAPER,p[1])
-		if i==here:
-			var sx=dx+16+roundf(281.0*City.road_x(s)/City.WIDTH[i])
-			icon("pin",sx,y+171,2)
+			button("stop_"+str(j),label,dx+12,y+181+entries.find(j)*52,289,44,GOLD if j==destination else PAPER,p[1])
+		icon("bus",dx+16+roundf(281.0*City.BUS_POLE[i]/City.WIDTH[i]),y+160,1.5)
+		if i==here: icon("pin",dx+16+roundf(281.0*City.road_x(s)/City.WIDTH[i]),y+157,2)
 	var info=dest[6]
-	if boarding: info="已签约，选择通勤方式前往公司"
+	if signed_route: info="已签约，前往公司报到"
 	elif destination==City.HOME and run.homeless(): info="欠租中，补缴后才能回家"
-	elif not q.near and not q.walk_ok: info="步行来不及，22:00 收工"
-	elif s.money<q.fare and q.ride<q.walk: info="余额不足以乘车，可以免费步行"
-	txt(dest[0]+"   /   "+info,x+4,top+471,24,INK,0,897)
-	txt("在站上车，本次车费已减 2 元" if City.at_station(s) else "到沿街快线站乘车可省 2 元",x+1291,top+471,21,BLUE,2)
-	rule(top+504)
-	var foot="步行  %d 分钟     %s 到达   ·   免费"%[q.walk,arrival_text(q.walk)] if not q.near else "就在附近   ·   直接进入"
-	var ride="城区快线  %d 分钟     %s 到达   ·   ¥ %d"%[q.ride,arrival_text(q.ride),q.fare] if q.walk>q.ride else "距离很近，步行更快"
-	if City.biking(s):
-		foot=foot.replace("步行","骑行")
-		ride=ride.replace("步行","骑行")
-	button("walk_route",foot,x,top+538,640,74,Color("b1eadc"),"pin",not q.walk_ok)
-	button("ride_route",ride,x+658,top+538,640,74,GOLD,"bus",not q.ride_ok)
+	elif not q.near and not q.walk_ok: info=mode+"时间不足，22:00 收工"
+	txt(dest[0]+"   /   "+info,x+4,top+485,24,INK,0,1024)
+	txt("现金 ¥ "+money(s.money),x+1291,top+485,22,GREEN,2)
+	rule(top+515)
+	var foot=mode+"至"+dest[0]+"   %d 分钟   %s 到达"%[q.walk,arrival_text(q.walk)]
+	if q.near: foot="进入"+dest[0]
+	var stop=City.station_walk(s)
+	var station=mode+"至"+City.NAMES[here]+"站    %d 分钟"%stop.walk
+	if stop.near: station="查看本站线路"
+	button("walk_route",foot,x,top+544,739,73,GOLD,"pin",not q.walk_ok)
+	button("station",station,x+756,top+544,542,73,PAPER,"bus",not stop.walk_ok)
+
+func station_panel():
+	var here=City.district(s)
+	dialog("晴湾公交    /    "+City.NAMES[here]+"站","bus",624,900)
+	var x=dialog_x+32
+	txt("请选择下车站",x,top+11,25)
+	txt(run.time_label()+"    现金 ¥ "+money(s.money),x+835,top+11,24,GREEN,2)
+	box(x,top+51,836,108,NAVY)
+	fill(x+97,top+89,642,6,BLUE)
+	for i in 4:
+		var px_x=x+97+i*214
+		if i==here: icon("bus",px_x,top+90,2.2)
+		else: slab(px_x-9,top+83,18,18,LIGHT,4)
+		txt(City.NAMES[i]+"站",px_x,top+129,21,GOLD if i==here else LIGHT,1)
+	var slot=0
+	for i in 4:
+		if i==here: continue
+		var q=City.bus_quote(s,i)
+		var places=[]
+		for j in City.locations(s,i): places.append(City.STOPS[j][0])
+		var title=City.NAMES[i]+"站      ¥ %d    ·    %d 分钟    ·    %s 到站"%[q.fare,q.minutes,arrival_text(q.minutes)]
+		if q.reason: title+="    "+q.reason
+		row("ride_"+str(i),title,"附近    "+"  /  ".join(places),top+183+slot*90,"bus",LIGHT,q.reason!="")
+		slot+=1
+	txt("选择站点后扣费上车。下车后需自行前往目的地。",768,top+479,21,BLUE,1)
 
 func bus_panel():
 	hits.clear()
 	fill(0,0,1536,864,Color("0b103b95"))
 	box(279,267,978,309,NAVY,true)
 	var p=clampf(bus_clock/1.15,0,1)
-	txt("晴湾快线    /    "+City.NAMES[ride_from]+"   >   "+City.STOPS[destination][0],768,318,31,LIGHT,1)
+	txt("晴湾公交    /    "+City.NAMES[ride_from]+"站   >   "+City.NAMES[ride_to]+"站",768,318,31,LIGHT,1)
 	fill(343,439,850,7,BLUE)
 	for i in 4:
 		var x=343+i*283
-		slab(x-10,433,21,21,GOLD if i in [ride_from,City.STOPS[destination][2]] else LIGHT,4)
+		slab(x-10,433,21,21,GOLD if i in [ride_from,ride_to] else LIGHT,4)
 		txt(City.NAMES[i],x,474,20,LIGHT,1)
 	var start=343+ride_from*283
-	var end=343+City.STOPS[destination][2]*283
-	if start==end:
-		start+=-97 if bus_east else 97
-		end+=97 if bus_east else -97
+	var end=343+ride_to*283
 	var bx=lerpf(start,end,smoothstep(0,1,p))
 	draw_set_transform(Vector2(bx,405),0,Vector2(1 if bus_east else -1,1))
 	icon("bus",0,0,5)

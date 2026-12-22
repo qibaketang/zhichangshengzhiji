@@ -145,8 +145,7 @@ func rule(y):
 
 func hud():
 	var on=panel==""
-	var hover=on and hit("profile",22,22,404,112)
-	box(22,22,404,112,PAPER,hover)
+	box(22,22,432 if pilot() else 404,183 if pilot() else 112,PAPER)
 	slab(34,34,86,86,INK,5)
 	slab(37,37,80,80,Color("89d6e4"),4)
 	fill(38,91,78,22,Color("58accc"))
@@ -154,12 +153,23 @@ func hud():
 	draw_texture_rect_region(hero,Rect2(38,38,78,78),Rect2(0,0,26,26))
 	txt(s.player,134,51,24,INK,0,107)
 	txt(run.title(),134,91,20,BLUE,0,116)
-	for i in 2:
-		var v=s.energy if i==0 else s.mood
-		var y=56+i*40
-		icon("bolt" if i==0 else "heart",269,y,2)
-		meter(290,y-10,87,20,v,100,Color("43cf93") if i==0 else Color("fd7175"))
-		txt(v,410,y,20,RED if v<(30+i*5 if pilot() else 21) else INK,2)
+	if pilot():
+		fill(39,125,396,2,Color("deba91"))
+		var values=[s.energy,s.mood,run.hunger(),s.pilot.health]
+		for i in 4:
+			var x=250 if i<2 else 40+(i-2)*204
+			var y=56+i*39 if i<2 else 163
+			var low=values[i]<[30,35,20,45][i]
+			txt(["体力","心情","饱腹","健康"][i],x,y,20,RED if low else BLUE)
+			meter(x+48,y-9,91,18,values[i],100,RED if low else [Color("42bf92"),Color("fb8184"),Color("efa540"),Color("60c2dc")][i])
+			txt(values[i],x+180,y,20,RED if low else INK,2)
+	else:
+		for i in 2:
+			var v=s.energy if i==0 else s.mood
+			var y=56+i*40
+			icon("bolt" if i==0 else "heart",269,y,2)
+			meter(290,y-10,87,20,v,100,Color("43cf93") if i==0 else Color("fd7175"))
+			txt(v,410,y,20,RED if v<=20 else INK,2)
 	box(544,22,448,64)
 	icon("sun" if s.hour<18 else "moon",580,54,2)
 	txt(run.date_label(),611,54,23,INK,0,154)
@@ -170,37 +180,27 @@ func hud():
 		for i in 4:
 			var n=[0,1,2,4][i]
 			button("speed"+str(n),["暂停","1×","2×","4×"][i],606+i*83,93,76,44,GOLD if n==s.speed else PAPER)
-	hover=on and hit("bank",1154,22,275,112)
-	box(1154,22,275,112,PAPER,hover)
+	box(1154,22,275,112,PAPER)
 	for i in 2:
 		var y=54+i*46
 		icon("coin" if not i else "book",1187,y,2)
 		txt("现金" if not i else "欠款",1215,y,22,INK if not i else RED)
 		txt("¥ "+money(s.money if not i else run.outstanding()),1407,y,25,INK if not i else RED,2,137)
-	hover=on and hit("settings",1444,22,70,68)
+	var hover=on and hit("settings",1444,22,70,68)
 	box(1444,22,70,68,GOLD if hover else PAPER)
 	icon("gear",1479,55,3)
 	if not on: return
-	button("today","今日机会  O",22,150,201,53,GOLD,"flag")
-	button("map","乘车  M",236,150,167,53,PAPER,"bus")
 	var risk=run.pressure()
-	var warn=hit("bank",1154,150,275,53)
-	box(1154,150,275,53,[GREEN,Color("aa611d"),RED,Color("94214d")][risk.level],warn)
+	box(1154,150,275,53,[GREEN,Color("aa611d"),RED,Color("94214d")][risk.level])
 	txt(risk.label,1291,176,22,LIGHT,1,255)
 	if pilot():
-		var low=run.hunger()<20 or s.pilot.health<45 or s.energy<30 or s.mood<35
-		var open=hit("food",22,218,381,54)
-		box(22,218,381,54,RED if low else NAVY,open)
-		icon("cup",50,245,2)
-		var state="吃饭休息" if not low else ("饿了" if run.hunger()<20 else ("疲劳" if s.energy<30 else ("低落" if s.mood<35 else "看诊")))
-		txt("饱腹 %d   健康 %d   %s L"%[run.hunger(),s.pilot.health,state],79,245,22,LIGHT,0,309)
 		if s.pilot.courier:
 			var stop=run.delivery_stop()
 			var d=s.pilot.courier
 			var near=Career.City.street(s) and Career.City.distance(s,stop)<=110
 			var time=d.end-run.now_minute()
 			var prompt="点此签收" if near else "导航"
-			button("dropoff" if near else "waybill","配送 · "+Career.City.STOPS[stop][0]+"    %d 分钟   "%time+prompt,22,286,419,55,GOLD)
+			button("dropoff" if near else "waybill","配送 · "+Career.City.STOPS[stop][0]+"    %d 分钟   "%time+prompt,22,216,432,51,GOLD)
 	if preview:
 		slab(22,217,183,39,NAVY,3)
 		txt("体验中 · 不存档",114,236,20,GOLD,1)
@@ -249,7 +249,7 @@ func hud():
 	if pilot():
 		var guide=run.next_step()
 		task_name="任务  J    "+guide.title
-		hint=guide.button+"   ·   "+("已达标" if s.paid else ("交付 %d/%d"%[s.done,run.target()] if run.due() else "自由时间"))
+		hint=guide.button
 	hover=hit("mission",22,740,392,101)
 	box(22,740,392,101,NAVY,hover or pilot())
 	icon("flag",64,790,3)
@@ -263,7 +263,7 @@ func hud():
 		var y=746 if active else 750
 		box(x,y,86,91,GOLD if active or i==0 else PAPER,active)
 		icon(["phone","case","note","pin","moon"][i],x+43,y+31,3)
-		txt(["手机","背包","人物","地图","睡觉"][i],x+43,y+67,20,INK,1)
+		txt(["手机","背包","人物","地图 M","睡觉"][i],x+43,y+67,20,INK,1)
 		if i==2 and s.points>0: icon("star",x+78,y+7,2)
 func money(n):
 	var v=str(abs(n))

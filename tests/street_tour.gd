@@ -20,8 +20,8 @@ func record():
 			26: game.open_map(8)
 			80: game.activate("walk_route")
 			648: game.activate("close")
-			670: game.open_map(0)
-			760: game.activate("ride_route")
+			670: game.activate("station")
+			760: game.activate("ride_0")
 			819: game.path_to(Vector2(480,662))
 		game._process(1.0/30)
 		await process_frame

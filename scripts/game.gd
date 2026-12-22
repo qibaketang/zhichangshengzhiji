@@ -167,9 +167,10 @@ func visit(zone,p):
 	facing_up=false
 	persist()
 func open_map(stop:int=-1,signed:bool=false):
-	boarding=signed
+	signed_route=signed
 	if stop<0:
 		if pilot() and s.pilot.courier: stop=run.delivery_stop()
+		elif pilot() and run.hunger()<20: stop=City.nearest_store(s)
 		elif s.firm>=0 and run.due() and s.zone!="office": stop=City.FIRM+s.firm
 		else: stop=City.MARKET if s.zone!="harbor" else City.HOME
 	destination=stop
@@ -180,39 +181,61 @@ func at_stop(stop:int):
 	City.doorstep(s,stop)
 	show_panel("")
 	persist()
-	enter_place(City.LOCAL[City.district(s)].find(stop))
+	enter_place(City.locations(s,City.district(s)).find(stop))
 
-func travel(bus:bool):
-	if panel!="map": return
-	var q=City.quote(s,destination)
+func start_outdoors():
 	var from=City.district(s)
 	var start_x=City.road_x(s)
-	if bus:
-		if not q.ride_ok: return
-		bus_cost=q.fare
-		bus_minutes=q.ride
-		ride_from=from
-		bus_east=City.along(from,start_x)<City.along(City.STOPS[destination][2],City.STOPS[destination][3])
-		run.cash(-bus_cost)
-		run.spend_minutes(bus_minutes)
-		run.log_item("快线前往"+City.STOPS[destination][0]+"  -%d 元  %d 分钟"%[bus_cost,bus_minutes])
-		bus_clock=0
-		# Commit arrival and fare together. Quitting during the ride cannot charge twice.
-		City.doorstep(s,destination)
-		persist()
-		show_panel("bus")
-	elif q.walk_ok:
-		if q.near:
-			at_stop(destination)
-			return
-		s.zone=City.ZONES[from]
-		s.pos=Vector2(start_x,City.FEET[from])
-		show_panel("")
-		walk_street(destination)
+	s.zone=City.ZONES[from]
+	s.pos=Vector2(start_x,City.FEET[from])
+	show_panel("")
+
+func travel():
+	if panel!="map": return
+	var q=City.quote(s,destination)
+	if not q.walk_ok: return
+	if q.near:
+		at_stop(destination)
+		return
+	start_outdoors()
+	walk_street(destination)
+
+func walk_to_station():
+	if panel not in ["","map"] or not City.station_walk(s).walk_ok: return
+	if City.at_station(s):
+		show_panel("station")
+		return
+	start_outdoors()
+	var i=City.district(s)
+	street_target(i,City.BUS_POLE[i],STATION)
+
+func board_bus(to:int):
+	if panel!="station" or not City.at_station(s): return
+	var q=City.bus_quote(s,to)
+	if q.reason: return
+	ride_from=City.district(s)
+	ride_to=to
+	bus_cost=q.fare
+	bus_minutes=q.minutes
+	bus_east=ride_to>ride_from
+	run.cash(-bus_cost)
+	run.spend_minutes(bus_minutes)
+	run.log_item("公交  "+City.NAMES[ride_from]+"站 → "+City.NAMES[to]+"站  -%d 元  %d 分钟"%[bus_cost,bus_minutes])
+	bus_clock=0
+	# Store the disembarkation point with the fare before playing the animation.
+	City.arrive_station(s,to)
+	persist()
+	show_panel("bus")
+
+func finish_bus():
+	if panel!="bus": return
+	show_panel("")
+	fade=.18
+	notify_user("已到"+City.NAMES[ride_to]+"站")
 
 func enter_place(i):
 	if i==STATION_ID and City.at_station(s):
-		open_map()
+		show_panel("station")
 		return
 	if i<0 or i>=spots().size(): return
 	if City.street(s):
@@ -222,6 +245,9 @@ func enter_place(i):
 			persist()
 		if pilot() and stop==run.delivery_stop() and City.distance(s,stop)<=110:
 			show_panel("handoff")
+			return
+		if pilot() and stop>=City.STORE:
+			if City.at_place(s,stop): show_panel("clinic" if stop==City.CLINIC else "grocery")
 			return
 		match stop:
 			City.HOME:
@@ -539,8 +565,10 @@ func handle_app(id:String) -> bool:
 			play("bad")
 		return true
 	if id.begins_with("stop_") and panel=="map":
-		destination=id.substr(5).to_int()
-		boarding=false
+		var stop=id.substr(5).to_int()
+		if stop in range(City.STOPS.size()) and stop in City.locations(s,City.STOPS[stop][2]):
+			destination=stop
+			signed_route=false
 		return true
 	if id.begins_with("sell"):
 		var item=Career.UPGRADES[id.right(1).to_int()]
@@ -607,6 +635,9 @@ func handle_app(id:String) -> bool:
 	return true
 
 func life_click(id:String) -> bool:
+	if id.begins_with("ride_"):
+		if id.substr(5).is_valid_int(): board_bus(id.substr(5).to_int())
+		return true
 	if id.begins_with("act_"):
 		offer_id=id.substr(4)
 		if panel!="activity": origin_panel=panel
@@ -624,13 +655,10 @@ func life_click(id:String) -> bool:
 		"map": open_map()
 		"harbor": open_map(City.MARKET)
 		"cafe_route": open_map(City.CAFE)
-		"station":
-			var i=City.district(s)
-			street_target(i,City.BUS_POLE[i],STATION)
+		"station": walk_to_station()
 		"east","west": next_street(1 if id=="east" else -1)
-		"walk_route","ride_route": travel(id=="ride_route")
-		"arrive":
-			if panel=="bus": at_stop(destination)
+		"walk_route": travel()
+		"arrive": finish_bus()
 		"accept_offer":
 			var a=run.activity(offer_id)
 			var paid_stake=run.escrow()
@@ -789,11 +817,12 @@ func follow_step():
 	var id=run.next_step().id
 	match id:
 		"commute": open_map(City.FIRM)
-		"work","meeting":
+		"supply": open_map(City.nearest_store(s))
+		"work","meeting","lounge":
 			if s.zone!="office": open_map(City.FIRM)
 			else:
 				show_panel("")
-				walk_to(0 if id=="work" else 1)
+				walk_to(["work","meeting","lounge"].find(id))
 		"late":
 			conversation="late"
 			show_panel("talk")
@@ -840,14 +869,15 @@ func pilot_action(id:String) -> bool:
 				follow_step()
 				return true
 			if id.begins_with("eat_"):
-				if run.eat(int(id.right(1))):
+				var item=id.substr(4).to_int()
+				if panel==("clinic" if item==4 else "grocery") and run.eat(item):
 					persist()
 					play("rest")
 					required_panel()
 					notify_user(run.note)
 				return true
 			match id:
-				"food","bike","agenda": show_panel(id)
+				"bike","agenda": show_panel(id)
 				"help": show_panel("pilot_help")
 				"buy_bike":
 					if run.buy_bike():
@@ -1141,7 +1171,7 @@ func activate(id:String):
 		return
 	match id:
 		"interact":
-			if City.at_station(s): open_map()
+			if City.at_station(s): show_panel("station")
 			elif nearby()>=0: enter_place(nearby())
 			else: notify_user("走近地点按 E 互动，或直接点击建筑")
 		"close","next": required_panel()
@@ -1218,13 +1248,13 @@ func _input(event):
 		if field.has_focus():
 			if k==KEY_ESCAPE: field.release_focus()
 			return
-		if pilot() and panel in ["work","agenda"] and k==KEY_L:
-			activate("food")
+		if pilot() and panel=="agenda" and k==KEY_M:
+			open_map(City.nearest_store(s) if run.hunger()<20 else -1)
 			return
-		if pilot() and panel=="work" and k==KEY_J:
-			activate("mission")
+		if pilot() and panel=="agenda" and k==KEY_J:
+			activate("close")
 			return
-		if pilot() and panel=="agenda" and k in [KEY_ENTER,KEY_J] and focus<0:
+		if pilot() and panel=="agenda" and k==KEY_ENTER and focus<0:
 			activate("follow_step")
 			return
 		if panel=="shift" and k!=KEY_F11:
@@ -1256,8 +1286,6 @@ func _input(event):
 			match k:
 				KEY_E,KEY_ENTER,KEY_SPACE: activate("interact")
 				KEY_J: activate("mission")
-				KEY_L:
-					if pilot(): activate("food")
 				KEY_F:
 					if s.zone=="office": activate("staff")
 					else: notify_user("进公司后按 F 查看部门动态")
@@ -1305,7 +1333,7 @@ func _process(delta):
 	elif panel=="shift": piece_flash=maxf(0,piece_flash-delta)
 	elif panel=="bus":
 		bus_clock+=delta
-		if bus_clock>=1.2: at_stop(destination)
+		if bus_clock>=1.2: finish_bus()
 	elif panel=="working":
 		work_elapsed+=delta
 		if work_elapsed>=1.4: resolve_action("regular")
