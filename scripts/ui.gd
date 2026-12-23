@@ -171,7 +171,13 @@ func hud():
 			meter(290,y-10,87,20,v,100,Color("43cf93") if i==0 else Color("fd7175"))
 			txt(v,410,y,20,RED if v<=20 else INK,2)
 	box(544,22,448,64)
-	icon("sun" if s.hour<18 else "moon",580,54,2)
+	if run.scene_index()==2:
+		slab(563,42,34,14,BLUE,4)
+		slab(569,36,18,13,BLUE,4)
+		for i in 3:
+			fill(566+11*i,60,4,6,Color("367eb9"))
+			fill(564+11*i,65,4,5,Color("367eb9"))
+	else: icon("sun" if s.hour<18 else "moon",580,54,2)
 	txt(run.date_label(),611,54,23,INK,0,154)
 	txt(Career.DAYS[run.weekday()],801,54,24,GREEN if run.weekend() else BLUE,1)
 	fill(848,36,3,36,Color("d3a677"))
@@ -193,14 +199,6 @@ func hud():
 	var risk=run.pressure()
 	box(1154,150,275,53,[GREEN,Color("aa611d"),RED,Color("94214d")][risk.level])
 	txt(risk.label,1291,176,22,LIGHT,1,255)
-	if pilot():
-		if s.pilot.courier:
-			var stop=run.delivery_stop()
-			var d=s.pilot.courier
-			var near=Career.City.street(s) and Career.City.distance(s,stop)<=110
-			var time=d.end-run.now_minute()
-			var prompt="点此签收" if near else "导航"
-			button("dropoff" if near else "waybill","配送 · "+Career.City.STOPS[stop][0]+"    %d 分钟   "%time+prompt,22,216,432,51,GOLD)
 	if preview:
 		slab(22,217,183,39,NAVY,3)
 		txt("体验中 · 不存档",114,236,20,GOLD,1)
@@ -250,8 +248,14 @@ func hud():
 		var guide=run.next_step()
 		task_name="任务  J    "+guide.title
 		hint=guide.button
+	if s.courier:
+		var stop=run.delivery_stop()
+		var left=s.courier.end-run.now_minute()
+		task_name="运单  J    "+Career.City.STOPS[stop][0]
+		hint="剩 %d 分   ·   "%left+("门口签收" if Career.City.at_place(s,stop) else "查看路线")
+		if left<run.remaining_trip(): hint="可能迟到   ·   剩 %d 分"%left
 	hover=hit("mission",22,740,392,101)
-	box(22,740,392,101,NAVY,hover or pilot())
+	box(22,740,392,101,RED if s.courier and s.courier.end-run.now_minute()<run.remaining_trip() else NAVY,hover or pilot())
 	icon("flag",64,790,3)
 	txt(task_name,101,771,24,GOLD,0,277)
 	txt(hint,101,809,22,LIGHT,0,286)

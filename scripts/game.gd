@@ -94,7 +94,7 @@ func restore():
 		locked=true
 		var data=read_file(path)
 		if not data: continue
-		if not data.state.get("version",0) is int or data.state.get("version",0)>6: return
+		if not data.state.get("version",0) is int or data.state.get("version",0)>7: return
 		if not run.load_state(data.state): continue
 		locked=false
 		from_backup=path!=save_path
@@ -129,6 +129,8 @@ func persist():
 	dirty=not saved_ok
 
 func show_panel(id:String):
+	if id=="market" and price not in Market.prices(s): price=Market.prices(s)[1]
+	if id in ["title","pilot_start","morning","creator"]: guided_offer=""
 	run.sync_staff()
 	field.visible=id=="creator"
 	panel=id
@@ -140,6 +142,15 @@ func show_panel(id:String):
 	if id!="": toast_time=0
 	queue_redraw()
 func required_panel():
+	if s.stall:
+		price=s.stall.price
+		restock=false
+		method=0
+		show_panel("stall")
+		return
+	if run.expire_delivery():
+		persist()
+		notify_user(run.note)
 	if pilot() and run.fishing():
 		fish_trial=false
 		fish_round=s.pilot.shift
@@ -170,10 +181,11 @@ func visit(zone,p):
 func open_map(stop:int=-1,signed:bool=false):
 	signed_route=signed
 	if stop<0:
-		if pilot() and s.pilot.courier: stop=run.delivery_stop()
+		if s.courier: stop=run.delivery_stop()
 		elif pilot() and run.hunger()<20 and Retail.snack(run)<0: stop=City.nearest_store(s)
 		elif s.firm>=0 and run.due() and s.zone!="office": stop=City.FIRM+s.firm
 		else: stop=City.MARKET if s.zone!="harbor" else City.HOME
+	if guided_offer and stop!=run.activity_stop(guided_offer): guided_offer=""
 	destination=stop
 	show_panel("map")
 
@@ -230,9 +242,9 @@ func board_bus(to:int):
 
 func finish_bus():
 	if panel!="bus": return
-	show_panel("")
+	required_panel()
 	fade=.18
-	notify_user("已到"+City.NAMES[ride_to]+"站")
+	if not toast_time: notify_user("已到"+City.NAMES[ride_to]+"站")
 
 func enter_place(i):
 	if s.zone=="store":
@@ -254,12 +266,30 @@ func enter_place(i):
 	if i<0 or i>=spots().size(): return
 	if City.street(s):
 		var stop=spots()[i]
-		if pilot() and s.pilot.courier and run.now_minute()>s.pilot.courier.end:
-			run.expire_delivery()
+		if run.expire_delivery():
 			persist()
-		if pilot() and stop==run.delivery_stop() and City.distance(s,stop)<=110:
+			notify_user(run.note)
+		if stop==run.delivery_stop() and City.at_place(s,stop):
 			show_panel("handoff")
 			return
+		if guided_offer and guided_day==s.day and stop==run.activity_stop(guided_offer) and City.at_place(s,stop):
+			var local_offer=guided_offer
+			guided_offer=""
+			if local_offer!="pitch":
+				offer_id=local_offer
+				origin_panel="today"
+				show_panel("activity")
+				return
+			if s.firm>=0 and stop==City.FIRM+s.firm:
+				visit("office",Vector2(768,665))
+				if s.clocked:
+					offer_id=local_offer
+					origin_panel="today"
+					show_panel("activity")
+				else:
+					walk_to(0)
+					notify_user("汇报前先打卡，打卡后可按 O 查看邀约")
+				return
 		if pilot() and stop>=City.STORE:
 			if stop==City.CLINIC:
 				if City.at_place(s,stop): show_panel("clinic")
@@ -586,9 +616,10 @@ func handle_app(id:String) -> bool:
 		var stop=id.substr(5).to_int()
 		if stop in range(City.STOPS.size()) and stop in City.locations(s,City.STOPS[stop][2]):
 			destination=stop
+			if guided_offer and stop!=run.activity_stop(guided_offer): guided_offer=""
 			signed_route=false
 		return true
-	if id.begins_with("sell"):
+	if id.length()==5 and id.begins_with("sell") and id.right(1).is_valid_int():
 		var item=Career.UPGRADES[id.right(1).to_int()]
 		if item[0] in s.upgrades:
 			s.upgrades.erase(item[0])
@@ -652,18 +683,136 @@ func handle_app(id:String) -> bool:
 		_: return false
 	return true
 
+func street_job_click(id:String) -> bool:
+	if not started or panel in ["title","pilot_start","pilot_reset","creator","story","restart"]: return false
+	if id=="offer_venue" and panel=="activity":
+		var stop=run.activity_stop(offer_id)
+		if stop>=0:
+			guided_day=s.day
+			guided_offer=offer_id
+			open_map(stop)
+		return true
+	if id in ["take_rush","take_relief"] and panel=="activity" and offer_id in ["rush","relief"]:
+		offer_id=id.substr(5)
+		life_click("accept_offer")
+		return true
+	if id in ["do_side","do_freelance"] and run.commit_warning() and panel!="gig_conflict" and run.missed_job() and not run.gig_used() and run.now_minute()<=(13 if run.escrow() else 19)*60:
+		conflicting_job=id
+		show_panel("gig_conflict")
+		return true
+	if panel=="gig_conflict" and id=="accept_conflict":
+		resolve_action(conflicting_job.substr(3))
+		return true
+	if s.stall:
+		if panel=="wrap_up":
+			if id=="finish_stall":
+				var unopened=s.stall.history.is_empty()
+				if run.close_stall():
+					persist()
+					play("paid" if unopened or run.job_receipt.revenue>=run.job_receipt.cost else "bad")
+					if unopened:
+						required_panel()
+						notify_user(run.note)
+					else: show_panel("market_done")
+			elif id in ["close","back_stall"]: show_panel("stall")
+			return true
+		if panel!="stall": return true
+		if id.begins_with("method_"):
+			var choice=id.substr(7).to_int()
+			if choice in range(Market.METHODS.size()): method=choice
+		elif id.begins_with("price_"):
+			var p=id.substr(6).to_int()
+			if p in Market.prices(s): price=p
+		elif id=="restock": restock=not restock
+		elif id=="eat_skewer" and pilot() and run.eat_skewer():
+			play("rest")
+			persist()
+		elif id in ["wrap_up","close"]: show_panel("wrap_up")
+		elif id=="sell_hour" and run.sell_hour(price,method,restock):
+			persist()
+			play("market_sale" if s.stall else ("paid" if run.job_receipt.revenue>=run.job_receipt.cost else "bad"))
+			restock=false
+			method=0
+			show_panel("stall" if s.stall else "market_done")
+		return true
+	if panel=="market":
+		if pilot() and id=="market_food":
+			open_map(City.SUPERMARKET)
+			return true
+		if id.begins_with("stock_"):
+			var count=id.substr(6).to_int()
+			if count in Market.STOCK: stock=count
+			return true
+		if id.begins_with("price_"):
+			var p=id.substr(6).to_int()
+			if p in Market.prices(s): price=p
+			return true
+		if id=="open_stall":
+			if run.open_stall(stock,price):
+				method=0
+				restock=false
+				play("supply")
+				persist()
+				show_panel("stall")
+			return true
+		if id=="ask_wait":
+			if run.now_minute()<Market.START: show_panel("wait_market")
+			return true
+	if panel=="wait_market":
+		if id=="wait_open" and run.wait_for_market(): persist()
+		show_panel("market")
+		return true
+	if panel=="delivery" and id.begins_with("route_"):
+		selected_route=id.substr(6)
+		if not run.dispatch_block(run.dispatch(selected_route)): show_panel("route_info")
+		return true
+	if id=="take_route" and panel=="route_info":
+		if run.take_delivery(selected_route):
+			play("dispatch")
+			persist()
+			open_map(run.delivery_stop())
+		else: show_panel("delivery")
+		return true
+	if id=="dispatch_map":
+		open_map(City.DELIVERY)
+		return true
+	if not s.courier: return false
+	if id=="waybill" or (id=="mission" and panel=="") or (id=="close" and panel=="return_order"):
+		show_panel("handoff" if City.at_place(s,run.delivery_stop()) else "waybill")
+		return true
+	if id in ["return_order","sleep","settle"]:
+		stop_for_sleep=id!="return_order"
+		show_panel("return_order")
+		return true
+	if id=="return_ok" and panel=="return_order":
+		run.cancel_delivery()
+		persist()
+		if stop_for_sleep: show_panel("sleep")
+		else:
+			required_panel()
+			notify_user(run.note)
+		return true
+	if id=="guide_order":
+		open_map(run.delivery_stop())
+		return true
+	if id in ["dropoff","help_dropoff","add_stop"]:
+		if panel in ["handoff","waybill"] and run.deliver(id=="help_dropoff",id=="add_stop"):
+			persist()
+			play("signature" if s.courier else "paid")
+			show_panel("delivery_done")
+		else: required_panel()
+		return true
+	return false
+
 func life_click(id:String) -> bool:
 	if id.begins_with("ride_"):
 		if id.substr(5).is_valid_int(): board_bus(id.substr(5).to_int())
 		return true
 	if id.begins_with("act_"):
+		if not run.activity(id.substr(4)): return true
 		offer_id=id.substr(4)
 		if panel!="activity": origin_panel=panel
 		show_panel("activity")
-		return true
-	if id.begins_with("stock_") or id.begins_with("price_"):
-		if id.begins_with("stock_"): stock=int(id.substr(6))
-		else: price=int(id.substr(6))
 		return true
 	if id.begins_with("invest_"):
 		if run.fund_buy(int(id.substr(7))): persist()
@@ -691,13 +840,6 @@ func life_click(id:String) -> bool:
 				persist()
 				show_panel("receipt")
 			else: required_panel()
-		"trade":
-			if run.trade(stock,price):
-				receipt_title="收摊了    /    "+run.city_name()
-				receipt_line="成本 %d 元   ·   售价 %d 元   ·   下次熟客加成 +%d 份"%[stock*12,price,mini(5,s.sales)]
-				play("bonus")
-				persist()
-				show_panel("receipt")
 		"advance_pay","bridge","redeem":
 			var ok=false
 			if id=="advance_pay": ok=run.draw_salary()
@@ -762,7 +904,7 @@ func open_pilot():
 			var value=read_file(path)
 			if not value: continue
 			var schema=value.state.get("version",0)
-			if not schema is int or schema>6: break
+			if not schema is int or schema>7: break
 			var info=value.state.get("pilot",{})
 			if not info is Dictionary or not info.get("revision",0) is int: continue
 			if info.get("revision",0)>1: break
@@ -879,7 +1021,7 @@ func pilot_action(id:String) -> bool:
 			if panel in ["shift","shift_pause"]:
 				shift_input(id)
 				return true
-			if id=="mission" and panel in ["","morning","payout","work"]:
+			if id=="mission" and panel in ["","morning","payout","work","today"]:
 				if s.pending>=0 or s.unread or s.result or s.hour>=22: required_panel()
 				else: show_panel("agenda")
 				return true
@@ -903,25 +1045,12 @@ func pilot_action(id:String) -> bool:
 						required_panel()
 						notify_user(run.note)
 						persist()
-				"dropoff":
-					run.deliver()
-					required_panel()
-					play("bonus")
-					notify_user(run.note)
-					persist()
-				"waybill":
-					if s.pilot.courier: open_map(run.delivery_stop())
 				"do_regular": launch_shift("regular")
-				"trade": launch_shift("trade")
 				"decide0":
 					if conversation!="late" or panel!="talk": return false
 					launch_shift("late")
 				"accept_offer":
-					if offer_id in Yunfan.GIGS: launch_shift(offer_id)
-					elif offer_id in ["pickup","express"]:
-						if run.life_action(offer_id):
-							persist()
-							open_map(run.delivery_stop())
+					if offer_id in ["finish","consult"]: launch_shift(offer_id)
 					else: return false
 				_: return false
 	return true
@@ -1240,8 +1369,11 @@ func retail_action(id:String) -> bool:
 	return false
 
 func activate(id:String):
+	if s.pending>=0 and panel in ["receipt","payout","feedback","market_done","fish_end"] and id in ["today","mission","next","close"]:
+		required_panel()
+		return
 	play()
-	if fish_action(id) or retail_action(id): return
+	if fish_action(id) or retail_action(id) or street_job_click(id): return
 	if pilot_action(id) or front_action(id) or office_action(id) or career_action(id) or life_click(id) or handle_app(id): return
 	if id.begins_with("go") and id.length()==3:
 		show_panel("")
@@ -1394,6 +1526,7 @@ func _input(event):
 			elif panel=="pilot_start": activate("pilot_back")
 			elif panel=="pilot_reset": activate("pilot_menu")
 			elif panel=="month": activate("read")
+			elif panel=="event": activate("choice2")
 			elif panel in ["creator","story"]: activate("title")
 			elif panel=="" and auto_walk: show_panel("")
 			elif panel=="": activate("settings")
@@ -1434,7 +1567,7 @@ func _input(event):
 				elif panel=="title": activate("resume" if existing else "begin")
 				elif panel=="pilot_start": activate("pilot_resume" if candidate else "pilot_quick")
 				elif panel=="story": activate("page")
-				elif panel in ["morning","promoted","feedback","receipt","office_summary","payout"]: activate("next")
+				elif panel in ["morning","promoted","feedback","receipt","office_summary","payout","market_done","delivery_done"]: activate("next")
 				else: focus=1 if hits[0][0]=="close" and hits.size()>1 else 0
 			elif k>=KEY_1 and k<=KEY_5:
 				var index=k-KEY_1+(1 if hits[0][0]=="close" else 0)
@@ -1465,8 +1598,7 @@ func _process(delta):
 		if timer<=0: finish_ticket()
 	elif panel=="":
 		tick(minf(delta,0.12))
-		if pilot() and s.pilot.courier and run.now_minute()>s.pilot.courier.end:
-			run.expire_delivery()
+		if run.expire_delivery():
 			persist()
 			notify_user(run.note)
 		if s.hour>=22:

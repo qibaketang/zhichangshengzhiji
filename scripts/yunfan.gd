@@ -11,8 +11,7 @@ const PILOT_PLANS=[
 	["极限",500,30000,1500,0,1200]]
 const SECONDS_PER_HOUR=45.0
 const BIKE_PRICE=1680
-const MARKET_PRICES=[15,18,21]
-const ROUTES=[[City.MARKET],[City.COURT,City.FIRM+1]]
+const MARKET_PRICES=Market.PILOT_PRICES
 const Retail=preload("res://scripts/data/retail.gd")
 const Room=preload("res://scripts/data/store_room.gd")
 const AID=["街坊爱心餐",0,52,5,0,0,25]
@@ -31,7 +30,7 @@ func _init(seed_value:int=0):
 	super(seed_value)
 	s.retail=Retail.fresh()
 	s.pilot={"revision":1,"base":62,"health":88,"food_cost":0,"meals":0,"bike":false,
-		"shift":{},"courier":{},"work_no":0,"debt_start":s.debt,"last_health":0,"last_meals":0,
+		"shift":{},"work_no":0,"debt_start":s.debt,"last_health":0,"last_meals":0,
 		"last_food_cost":0,"sick":false,"milestone":0,"side_income":0,"today_extra":0}
 
 func plan() -> Array: return PILOT_PLANS[s.mode]
@@ -56,9 +55,6 @@ func load_state(source:Dictionary) -> bool:
 		if typeof(p[k])!=typeof(s.pilot[k]): return false
 	if source.get("firm") not in [-1,0] or source.get("job") not in ["","dev"]: return false
 	if p.health<0 or p.health>100 or p.debt_start<=0: return false
-	if p.courier:
-		if not p.courier.has_all(["index","step","pay","end"]) or p.courier.index not in [0,1]: return false
-		if p.courier.step not in range(ROUTES[p.courier.index].size()): return false
 	if p.shift.get("key")=="fish":
 		if not Fish.valid(p.shift) or source.firm!=0 or source.get("zone")!="office" or source.get("clocked")!=true: return false
 		if source.get("pending")!=-1 or source.get("unread")!=false or source.get("result")!="": return false
@@ -99,20 +95,28 @@ func step(title:String,detail:String,action_id:String,button:String) -> Dictiona
 	return {"title":title,"detail":detail,"id":action_id,"button":button}
 
 func next_step() -> Dictionary:
-	if s.pilot.courier:
+	if s.courier:
 		var stop=delivery_stop()
-		var near=City.street(s) and City.distance(s,stop)<=110
-		return step("配送 · "+City.STOPS[stop][0],"剩 %d 分钟，全部签收到账 %d 元。"%[s.pilot.courier.end-now_minute(),s.pilot.courier.pay],"dropoff" if near else "waybill","交给顾客" if near else "导航至收货点")
+		var near=City.at_place(s,stop)
+		return step("配送 · "+City.STOPS[stop][0],"剩 %d 分钟，本站可收 %d 元。"%[maxi(0,s.courier.end-now_minute()),s.courier.fees[s.courier.step]],"waybill","门口签收" if near else "查看运单")
 	if overdue() and (s.money>=overdue() or s.day>=s.deadline_cash):
 		return step("补缴 %d 元"%overdue(),"第 %d 天睡前补齐。现金不够，可以找外快或周转。"%s.deadline_cash,"bank","查看欠款与周转")
 	if s.firm<0: return step("重新入职","云帆科技在商务街，先找回稳定的工资。","jobs","查看招聘")
-	var workday=due() and fits(2,20)
+	var travel=0 if s.zone=="office" else City.quote(s,City.FIRM).walk
+	var minimum=120 if not "fish" in s.activities else action("regular")[1]*60
+	var workday=due() and now_minute()+travel+minimum<=1200
 	if workday and not s.clocked:
-		var hint="11 点前打卡，迟到会扣 5 点口碑。" if s.hour<11 else "现在打卡会扣 5 点口碑，今天仍可以交付。"
+		var hint="11 点前打卡，迟到会扣 5 点口碑。" if now_minute()+travel<660 else "按当前路线会迟到，扣 5 点口碑，今天仍可以交付。"
 		if s.zone!="office": return step("到云帆科技上班",hint,"commute","选路线去公司")
 		return step("去工位打卡",hint,"work","走到我的工位")
-	if s.contract and s.contract.due<=s.day and not unavailable(activity("finish")):
-		return step("交付到期委托","今天收尾可拿回 %d 元，拖到明天会违约。"%s.contract.balance,"act_finish","查看委托")
+	if missed_job() and not gig_used() and now_minute()<=(13 if escrow() else 19)*60:
+		var job=activity("finish")
+		if not unavailable(job):
+			return step("交付到期委托","最晚 %02d:00 开始，收尾可拿回 %d 元，另接外快将违约。"%[job.until-job.hours,s.contract.balance],"act_finish","查看委托")
+		if hunger()==0 or s.energy+job.energy<0:
+			if Retail.snack(self)>=0: return step("为委托补给","现在无法开工，"+supply_hint(),"bag","查看背包")
+			if s.zone=="office" and hunger()>0 and not reason("break"): return step("为委托恢复体力","委托还差 %d 体力。先休息一小时，留意最晚开工时间。"%(-job.energy-s.energy),"lounge","前往茶水间")
+			if can_refuel(): return step("为委托补给","委托需要 %d 体力，最晚 %02d:00 开始。"%[-job.energy,job.until-job.hours],"supply","定位附近商店")
 	if workday and hunger()==0 and Retail.snack(self)>=0:
 		return step("今日交付 %d / %d"%[s.done,target()],"空腹无法开工。"+supply_hint(),"bag","打开背包")
 	if workday and hunger()==0 and can_refuel():
@@ -132,19 +136,34 @@ func next_step() -> Dictionary:
 		return step("推进项目 %d / %d"%[s.progress,s.project_goal],"第 %d 天截止，完成可拿 %d 元，继续交付也能推进。"%[s.deadline,s.bonus],"work","前往工位")
 	if not office_cost("late","stay"):
 		return step("加班赚现钱","今晚可以加班 2 小时，底薪 125 元，也可以准时下班。","late","看看加班安排")
-	if pressure().level and not gig_used():
-		var job=activity("rush")
-		if not unavailable(job):
-			return step("抢单补现金","%s需 %d 小时，基础报酬 %d 元，今天还能做一份外快。"%[job.name,job.hours,job.cash],"act_rush","查看这份外快")
-		if not unavailable(activity("contract")):
-			return step("接委托补现金","先收 %d 元，明天交付再收尾款。失约需退预付，还会扣口碑。"%contract_advance(),"act_contract","查看委托风险")
+	if not gig_used() and hunger()>0 and not missed_job() and (not weekend() or pressure().level or s.money<300):
+		var courier=street_offer(City.DELIVERY)
+		var stall=street_offer(City.MARKET)
+		if not courier.why or not stall.why:
+			var pitch="签收就能拿现钱，夜市需先垫进货款。"
+			if courier.why: pitch=stall.info
+			elif stall.why: pitch=courier.info
+			return step("下班赚外快" if s.paid else "安排今天的外快",pitch,"sidejob","比较时间和报酬")
+		for id in ["rush","relief"]:
+			var job=activity(id)
+			if not activity_block(job) and now_minute()+activity_trip(job)+job.hours*60<=job.until*60:
+				return step("临时工补现金","%s需 %d 小时，工钱 %d 元，现场结清。"%[job.name,job.hours,job.cash],"act_rush","查看现场邀约")
+		if not activity_block(activity("contract")):
+			return step("明日委托","先收 %d 元，明天交付再收尾款。失约需退预付，还会扣口碑。"%contract_advance(),"act_contract","查看委托风险")
 	var gap=-schedule()[0].left
 	if gap>0:
 		if salary_limit()>=gap:
 			return step("今晚差 %d 元"%gap,"可预支 %d 元补齐，发薪时会从工资中抵扣。"%salary_limit(),"finance","查看周转方案")
 		return step("今晚差 %d 元"%gap,"查看账单、存款和可用周转额度，确认睡前还差多少。","bank","查看账单")
-	if s.hour>=18 or s.paid or not fits(2):
-		return step("今日达标" if s.paid else "准备休息","确认今晚的账单和健康变化，19 点前睡觉恢复更多。","sleep","查看睡前结算")
+	if now_minute()<1200 and (hunger()<15 or s.energy<20 or s.mood<30):
+		if hunger()<15 and Retail.snack(self)>=0: return step("补充状态",supply_hint(),"bag","从背包选食物")
+		if hunger()<15 and can_refuel(): return step("晚饭时间",supply_hint()+"，睡前留意健康变化。","supply","定位附近商店")
+		if not activity_block(activity("breeze")) and now_minute()+City.quote(s,City.COURT).walk+60<=1320:
+			return step("海边歇脚","去球场吹一小时海风，免费恢复 16 体力和 13 心情。","act_breeze","看看路线")
+	if now_minute()<1140 and (s.paid or weekend()) and not activity_block(activity("read")) and now_minute()+City.quote(s,City.BOOKS).walk+120<=1320:
+		return step("下班去读书" if s.paid else "周末充电","潮汐书屋自习 2 小时，专业 +3，架构熟练度 +3。也可以提前休息。","act_read","查看书屋活动")
+	if s.hour>=19 or not fits(2):
+		return step("今日达标" if s.paid else "准备休息","确认今晚的账单和健康变化，20 点前睡觉恢复更多。","sleep","查看睡前结算")
 	return step("自由安排","留点时间休息，也可以去街区找机会，积攒晋升所需的能力。","today","看看今日机会")
 
 func advance(real_seconds:float):
@@ -194,24 +213,37 @@ func promote(track:String=""):
 
 # In this standalone career clients offer paid consulting rather than an unavailable job.
 func office_cost(id:String,action_id:String) -> String:
-	if action_id=="stay" and hunger()<=0: return supply_hint()
+	if action_id in ["stay","outside"] and hunger()<=0: return supply_hint()
+	if action_id=="outside":
+		if gig_used(): return "今天已接过一份外快"
+		if not fits(1,20): return "20:00 前时间不足"
+		if s.energy<10: return "至少需要 10 体力"
+		if commit_warning(): return "今天还有到期委托"
 	return super(id,action_id)
 
 func headline() -> Array:
 	var scene=super()
-	if scene_id()==2:
+	if scene_id()==2 and trust(0)>=3:
+		scene[1]="负责人争取到了留任奖"
+		scene[2]=coworker(0)+"知道老客户找你做私单，特意申请了一笔留任奖。你想怎么回复？"
+		scene[3][0]=["outside","还是接下客户的私单","占外快名额，1 小时，体力 -10，现金 +105，信任 -1，口碑 -5"]
+	elif scene_id()==2:
 		scene[1]="老客户的试单"
 		scene[2]="客户想请你单独接下这次试单。现在收现钱，还是让公司一起做？"
-		scene[3][0]=["outside","私下接单","现金 +105，负责人信任 -1，口碑 -5"]
+		scene[3][0]=["outside","私下接单","占外快名额，1 小时，体力 -10，现金 +105，信任 -1，口碑 -5"]
 	return scene
 
 func decide(id:String,index:int) -> bool:
-	if id=="news" and index==0 and not office_block(id) and scene_id()==2:
+	if id=="news" and index==0 and not office_cost(id,"outside") and scene_id()==2:
 		s.office.headline=s.day
+		s.side=true
+		spend_minutes(60)
+		s.energy-=10
 		change_trust(0,-1)
 		s.rep=maxi(0,s.rep-5)
-		cash(105)
-		note="客户试单 +105 元，负责人信任 -1，口碑 -5"
+		side_cash(105)
+		unlock("side","第一笔兼职收入")
+		note="客户试单 +105 元，体力 -10，负责人信任 -1，口碑 -5"
 		s.office.recent=note
 		log_item(note)
 		return true
@@ -257,56 +289,43 @@ func reason(id:String) -> String:
 	if id in ["side","freelance"] and gig_used(): return "今天已接过一份外快"
 	return super(id)
 
-func gig_used() -> bool:
-	return s.side or not s.pilot.courier.is_empty() or s.activities.has("delivery") or s.activities.has("market") or s.activities.has("rush") or s.activities.has("consult") or s.activities.has("finish") or s.activities.has("contract")
-
 func activity(id:String) -> Dictionary:
 	var a=super(id)
 	if not a: return a
 	match id:
-		"rush": a.cash=65+scene_index()*8+s.contacts[0]*8
+		"rush","relief":
+			a.cash=65+scene_index()*8+s.contacts[0]*8
+			if id=="relief": a.cash=roundi(a.cash*0.45)
 		"consult": a.cash=150+s.level*42+s.contacts[2]*16
-		"pickup","express":
-			var short=id=="pickup"
-			a.name="夜市送餐" if short else "跨街连送"
-			a.cash=(72 if short else 122)+mini(5,s.delivery_count)*4
-			a.energy=-10 if short else -19
-			a.hours=0
-			a.story="把保温箱送到海湾街夜市，限时 45 分钟。" if short else "先去海边球场，再送至星火创意门口，限时 100 分钟。"
 	return a
 
-func unavailable(a:Dictionary) -> String:
+func activity_block(a:Dictionary) -> String:
 	if not a: return "暂不可用"
-	if a.id in ["rush","consult","contract","tender","finish","pickup","express"]:
+	if a.id in ["rush","relief","consult","contract","tender","finish"]:
 		if gig_used(): return "外快每天选一份"
 		if hunger()<=0: return supply_hint()
-	if a.id in ["pickup","express"] and (not City.street(s) or City.distance(s,City.DELIVERY)>110): return "先到跑单站取货"
 	return super(a)
 
 func life_action(id:String) -> bool:
-	if id in ["pickup","express"]: return take_delivery(id)
+	var prior=s.money
 	var ok=super(id)
 	if ok and id=="contract": s.pilot.today_extra+=contract_advance()
+	if ok and id in ["rush","relief"]: s.pilot.today_extra+=s.money-prior
+	if ok and id=="outing": add_food(35,0,50)
 	return ok
 
-func trading_block(count:int) -> String:
-	if not City.street(s) or City.distance(s,City.MARKET)>110: return "请先去夜市"
-	if gig_used(): return "外快每天选一份"
-	if hunger()<=0: return supply_hint()
-	if s.hour<17 and s.pilot.base<=60: return "开摊时会空腹，附近有海湾超市"
-	return super(count)
-
-func demand(price:int) -> int:
+# Finish previously saved v6 counter shifts under their original quoted terms.
+func legacy_demand(price:int) -> int:
 	return maxi(4,[22,31,14,28,24,18][scene_index()]+s.contacts[0]*2+mini(5,s.sales)-2*(price-15))
 
-func sell_batch(count:int,price:int,served:int) -> bool:
-	if count not in [12,24,40] or price not in MARKET_PRICES or trading_block(count): return false
+func legacy_sale(count:int,price:int,served:int) -> bool:
+	if count not in [12,24,40] or price not in MARKET_PRICES or "market" in s.activities: return false
 	if s.hour<17:
 		s.hour=17
 		s.minute=0.0
 	s.hour+=3
 	s.energy-=24
-	var customers=maxi(0,demand(price)+roll(11,17)-8)
+	var customers=maxi(0,legacy_demand(price)+roll(11,17)-8)
 	var sold=mini(count,mini(customers,8+served*4))
 	var profit=price*sold-count*12
 	s.activities.append("market")
@@ -319,11 +338,6 @@ func sell_batch(count:int,price:int,served:int) -> bool:
 	if profit>0: unlock("side","第一笔经营收入")
 	return true
 
-func trade(_count:int,_price:int) -> bool:
-	# Pilot prices require the interactive serving session.
-	return false
-
-func now_minute() -> int: return s.hour*60+int(s.minute)
 func hunger_at(minute:int) -> int: return clampi(s.pilot.base-floori((minute-480)/FOOD_RATE),0,100)
 func hunger() -> int: return hunger_at(now_minute())
 func food_energy() -> int: return 4 if hunger()>=65 else (-9 if hunger()<20 else 0)
@@ -337,6 +351,14 @@ func add_food(amount:int,health:int,cost:int):
 	p.health=mini(100,p.health+health)
 	p.food_cost+=cost
 	p.meals+=1
+
+func eat_skewer() -> bool:
+	if not can_eat_skewer() or busy(): return false
+	s.stall.stock-=1
+	s.stall.meal_after=s.stall.history.size()-1
+	add_food(18,0,0)
+	log_item("摊主晚饭 · 库存 -1，成本已计入进货款")
+	return true
 
 func can_refuel() -> bool:
 	var nearest=City.nearest_store(s)
@@ -411,10 +433,9 @@ func health_change() -> int:
 	return clampi(s.pilot.health+delta,0,100)-s.pilot.health
 
 func settle():
-	if s.result or s.unread or s.pending>=0 or s.pilot.shift: return
+	if s.result or s.unread or s.pending>=0 or s.pilot.shift or s.stall: return
 	var p=s.pilot
 	leave_store()
-	if p.courier: expire_delivery()
 	p.last_health=health_change()
 	p.health+=p.last_health
 	p.sick=p.health<45
@@ -440,52 +461,12 @@ func repay(amount:int):
 				log_item("创业债务 · 已偿还 %d%%"%mark)
 				note+="    已还清 %d%%"%mark
 
-func take_delivery(id:String) -> bool:
-	var a=activity(id)
-	if s.result or s.unread or s.pending>=0 or unavailable(a): return false
-	var i=int(id=="express")
-	s.pilot.courier={"index":i,"step":0,"pay":a.cash,"end":mini(1319,now_minute()+(100 if i else 45))}
-	s.energy+=a.energy
-	s.activities.append("delivery")
-	note="取货成功，先去"+City.STOPS[delivery_stop()][0]+"门口"
-	log_item(note)
-	return true
-
-func delivery_stop() -> int:
-	var d=s.pilot.courier
-	return ROUTES[d.index][d.step] if d else -1
-
-func expire_delivery():
-	s.pilot.courier={}
-	s.mood=maxi(0,s.mood-5)
-	note="配送未完成 · 无报酬，心情 -5"
-	log_item(note)
-
-func deliver() -> bool:
-	var d=s.pilot.courier
-	if not d or not City.street(s) or s.result or s.pending>=0: return false
-	if now_minute()>d.end:
-		expire_delivery()
-		return false
-	if City.distance(s,delivery_stop())>110: return false
-	d.step+=1
-	if d.step==ROUTES[d.index].size():
-		cash(d.pay)
-		s.delivery_count+=1
-		s.pilot.today_extra+=d.pay
-		unlock("side","第一笔外快")
-		note="签收成功！配送到账 +%d 元"%d.pay
-		s.pilot.courier={}
-	else: note="第一单已签收，下一站 · "+City.STOPS[delivery_stop()][0]
-	log_item(note)
-	return true
-
 # No money, time or experience is posted twice. Persist the running shift, then commit at the end.
 func fishing() -> bool:
 	return s.pilot.shift.get("key")=="fish"
 
 func fish_block() -> String:
-	if s.pilot.shift or s.pending>=0 or s.unread or s.result: return "先完成当前事务"
+	if busy() or s.courier or s.stall: return "先完成当前事务"
 	if s.firm!=0 or s.zone!="office": return "请先到云帆工位"
 	if "fish" in s.activities: return "今日开发任务已结束，明天可接新需求"
 	resolving_fish=true
@@ -527,7 +508,7 @@ func finish_fish() -> Dictionary:
 	return summary
 
 func begin_shift(key:String,choice:int=-1,count:int=0,price:int=0) -> bool:
-	if s.pilot.shift or s.pending>=0 or s.unread or s.result: return false
+	if busy() or s.courier or s.stall: return false
 	var hours=0
 	var label=""
 	var lane=0
@@ -539,6 +520,7 @@ func begin_shift(key:String,choice:int=-1,count:int=0,price:int=0) -> bool:
 		label=row[0]
 		if key=="side": lane=1
 	elif key in GIGS:
+		if key in ["rush","pitch"]: return false
 		var a=activity(key)
 		if unavailable(a): return false
 		hours=a.hours
@@ -547,11 +529,6 @@ func begin_shift(key:String,choice:int=-1,count:int=0,price:int=0) -> bool:
 		if office_cost("late","stay"): return false
 		hours=2
 		label="临时加班"
-	elif key=="trade":
-		if count not in [12,24,40] or price not in MARKET_PRICES or trading_block(count): return false
-		lane=2
-		hours=3
-		label="夜市小吃摊"
 	else: return false
 	s.pilot.work_no+=1
 	s.pilot.shift={"key":key,"name":label,"lane":lane,"choice":choice,"count":count,"price":price,
@@ -651,9 +628,11 @@ func commit_shift():
 	if a.key in WORK:
 		perform(a.key,a.choice)
 	elif a.key in GIGS:
+		legacy_gig=a.key in ["rush","pitch"]
 		life_action(a.key)
+		legacy_gig=false
 	elif a.key=="late": decide("late",0)
-	elif a.key=="trade": sell_batch(a.count,a.price,served)
+	elif a.key=="trade": legacy_sale(a.count,a.price,served)
 	var bonus=0
 	var extra_xp=0
 	if career:
@@ -666,7 +645,8 @@ func commit_shift():
 		bonus=reward
 		cash(bonus)
 	var net=s.money-a.start_cash
-	if a.key in ["rush","consult","finish","side","freelance","late","trade"]: s.pilot.today_extra+=net-returned-(s.bonus if s.completed>a.start_completed else 0)
+	if a.key in ["consult","finish","side","freelance","late","trade"]: s.pilot.today_extra+=net-returned-(s.bonus if s.completed>a.start_completed else 0)
+	if a.key=="rush": s.pilot.today_extra+=bonus
 	var line="本班绩效 +%d    ·    今日交付 %d / %d"%[s.xp-a.start_xp,s.done,target()]
 	if a.key=="trade": line=note
 	elif a.key=="quiz": line=note+"   ·   "+report

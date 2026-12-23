@@ -1,7 +1,7 @@
 extends RefCounted
 
 static func fresh(seed_value:int) -> Dictionary:
-	var state={"version":6, "day":1, "hour":8, "money":850, "energy":100, "mood":85, "firm":-1,
+	var state={"version":7, "day":1, "hour":8, "money":850, "energy":100, "mood":85, "firm":-1,
 		"level":0, "xp":0, "skill":0, "rep":60, "done":0, "paid":false, "team":false,
 		"studied":false, "nap":false, "side":false, "pending":-1, "event_today":false, "event_no":0,
 		"quiz":0, "challenge":false, "result":"", "seed":seed_value if seed_value else randi_range(1,99999),
@@ -18,6 +18,7 @@ static func fresh(seed_value:int) -> Dictionary:
 	state.merge(extra())
 	state.merge(life())
 	state.merge(office())
+	state.merge(street_jobs())
 	return state
 
 static func extra() -> Dictionary:
@@ -41,3 +42,6 @@ static func office() -> Dictionary:
 	return {"office":{"bonds":[[1,1,1],[1,1,1],[1,1,1]],"chat":0,"desk":0,
 		"headline":0,"overtime":0,"skip":0,"period":0,"kind":"","name":"","bond":0,
 		"referral":false,"follow":"","tomorrow":0,"assistant":false,"recent":""}}
+
+static func street_jobs() -> Dictionary:
+	return {"courier":{},"stall":{},"event_history":{}}

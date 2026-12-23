@@ -1,13 +1,14 @@
-extends "res://scripts/services.gd"
+extends "res://scripts/side_ui.gd"
 
 var stroll=false
 var rent_demo=false
 var offer_id=""
 var origin_panel=""
+var guided_offer=""
+var guided_day=0
+var conflicting_job=""
 var receipt_title=""
 var receipt_line=""
-var stock=24
-var price=25
 
 func life_panel():
 	match panel:
@@ -16,8 +17,7 @@ func life_panel():
 		"finance": finance_panel()
 		"fund": fund_panel()
 		"freedom": freedom_panel()
-		"market": market_panel()
-		"court","delivery","books": venue_panel()
+		"court","books": venue_panel()
 		"activity": activity_panel()
 		"nights": nights_panel()
 		"receipt":
@@ -25,20 +25,27 @@ func life_panel():
 			txt(run.note,768,top+32,30,GREEN,1,675)
 			txt(receipt_line,768,top+99,22,BLUE,1,675)
 			txt("余额 ¥ %s    体力 %d    心情 %d    现在 %s"%[money(s.money),s.energy,s.mood,run.time_label()],768,top+159,23,INK,1)
-			if s.hour>=22: primary("next","结束今天",top+212,"moon")
-			else: duo("next","回到街上","today","看看其他机会",top+212)
+			if s.pending>=0: primary("next","看看发生了什么",top+212,"flag")
+			elif s.hour>=22: primary("next","结束今天",top+212,"moon")
+			else: duo("next","继续活动","today","看看其他机会",top+212)
 
 func activity_stats(a:Dictionary) -> String:
 	return run.effects([a.name,a.cash,a.energy,a.mood,a.skill,a.rep,a.xp])
 
 func show_offer(id:String,y:int,ico:String):
 	var a=run.activity(id)
-	var why=run.unavailable(a)
+	var why=run.activity_block(a)
 	var title=a.name+"    ·    %d 小时"%a.hours+"    /    最晚 %02d:00 开始"%(a.until-a.hours)
-	if pilot() and id in ["pickup","express"]: title=a.name+"   ·   "+("45 分钟内送达" if id=="pickup" else "100 分钟内送两站")
-	elif id=="signed": title=a.name
+	if id=="signed": title=a.name
 	elif id=="contract" and s.level>=2: title+="   · 可选大单"
 	var sub=activity_stats(a)
+	var stop=run.activity_stop(id)
+	if stop>=0: sub=City.STOPS[stop][0]+"   ·   "+sub
+	if id=="rush":
+		var short_job=run.activity("relief")
+		if not run.activity_block(short_job): why=""
+		title=a.name+"    /    截至 %02d:00"%a.until+"    ·    1 小时或 %d 小时"%a.hours
+		sub=City.STOPS[stop][0]+"    替班 ¥ %d    整班 ¥ %d    ·    整班提高阿棠交情"%[short_job.cash,a.cash]
 	if why: sub=why+"    "+sub
 	row("act_"+id,title,sub,y,ico,Color("c9efda") if id=="finish" else LIGHT,why!="")
 
@@ -52,7 +59,7 @@ func today_panel():
 	txt(risk.label,x+23,top+28,26,GOLD if risk.level else CYAN)
 	txt("现金 ¥ %s   ·   待发 ¥ %s"%[money(s.money),money(run.accrued())],x+23,top+64,22,LIGHT)
 	button("bank","查账周转",x+w-205,top+17,187,55,GOLD,"coin")
-	txt("限时邀约",x+4,top+126,24,INK)
+	txt("限时邀约    /    "+("外快已接" if run.gig_used() else "外快 0 / 1") if pilot() else "限时邀约",x+4,top+126,24,INK)
 	txt("体力 %d    心情 %d    ·    每天 22:00 收工"%[s.energy,s.mood],x+w-3,top+126,21,BLUE,2)
 	var offers=run.opportunities()
 	for i in 3: show_offer(offers[i],top+155+i*93,["bolt","case","heart"][i])
@@ -64,14 +71,16 @@ func today_panel():
 		var a=run.action("batch")
 		button("do_batch","熟练交付 · %d 小时  体力 %d"%[a[1],a[3]]+("  迟到 -5 口碑" if s.hour>=11 and not s.clocked else ""),x,top+507,w,54,Color("b1e4d9"),"case")
 	else:
-		button("mission","查看招聘" if s.firm<0 else ("去会议桌申请晋升" if not run.review_block() else "通勤 · "+run.title() if s.zone!="office" else "前往工位"),x,top+507,w,54,Color("b1e4d9"),"case")
+		var label="查看招聘" if s.firm<0 else ("去会议桌申请晋升" if not run.review_block() else "通勤 · "+run.title() if s.zone!="office" else "前往工位")
+		if pilot(): label="今日任务    /    "+run.next_step().title
+		elif run.weekend() and s.firm>=0: label="周末休息    /    查看职业规划"
+		button("mission" if pilot() or not run.weekend() or s.firm<0 else "roadmap",label,x,top+507,w,54,Color("b1e4d9"),"case")
 	button("sidejob","兼职大厅",x,top+576,277,55,LIGHT,"cup")
 	button("harbor","海湾街 · 逛夜市",x+296,top+576,277,55,GOLD,"pin")
 	button("fund","资产经营",x+592,top+576,277,55,LIGHT,"chart")
 
 func venue_panel():
 	var places={"court":["海边球场","play","breeze","heart","每天限一次活动。体力低时可以免费歇脚。"],
-		"delivery":["跑单站","pickup","express","bolt","每天限跑一单。累计跑单 %d 次，前 5 次提高下次单价。"%s.delivery_count],
 		"books":["潮汐书屋","read","club","book","每天只能参加一项。读书会可加深你和沈老师的交情。"]}
 	var v=places[panel]
 	dialog(v[0]+"    /    "+run.city_name(),v[3],498,812)
@@ -80,53 +89,62 @@ func venue_panel():
 	txt(v[4],768,top+276,21,BLUE,1)
 	duo("close","继续逛街","today","今日机会",top+311)
 
+func rush_panel():
+	var full=run.activity("rush")
+	var place=City.STOPS[run.activity_stop("rush")][0]
+	dialog("阿棠招工   /   "+place+"   ·   "+full.name,"bolt",625,939)
+	var x=dialog_x+30
+	var w=dialog_w-60
+	var trip=run.activity_trip(full)
+	var on_site=run.at_activity("rush")
+	var arrival=run.now_minute()+trip
+	box(x,top,w,112,NAVY)
+	paragraph(full.story,x+23,top+33,w-48,23,LIGHT)
+	txt("已到现场    "+run.time_label() if on_site else "路上约 %d 分钟   ·   %s 到场"%[trip,arrival_text(trip)],x+3,top+151,23,BLUE)
+	txt("体力 %d    %02d:00 前完工"%[s.energy,full.until],x+w-3,top+151,23,INK,2)
+	for i in 2:
+		var a=run.activity(["rush","relief"][i])
+		var why=run.activity_block(a)
+		var line="体力 %d    心情 %d    "%[a.energy,a.mood]+("阿棠交情 +1，夜市带客" if not i and s.contacts[0]<3 else "工钱现场结清")
+		if not why and arrival+a.hours*60>a.until*60: line="按当前路线可能来不及，可以先坐公交。"
+		var label=("整班" if not i else "短班")+"   %d 小时    ¥ %d    ·    最晚 %02d:00 开始"%[a.hours,a.cash,a.until-a.hours]
+		row("take_"+a.id if on_site else "offer_venue",label,why if why else line,top+188+94*i,"case" if not i else "bolt",GOLD if not i else LIGHT,why!="")
+	var info=run.commit_warning()
+	if not info: info=("点击班次直接开工。" if on_site else "点击班次查看路线，到场再选，途中不占名额。")+("  今天只能选一份外快。" if pilot() else "")
+	txt(info,768,top+423,22,RED if run.commit_warning() else BLUE,1,w-10)
+	txt("可先离开，截止前回来仍能应聘。",768,top+465,21,BLUE,1)
+
 func activity_panel():
+	if offer_id in ["rush","relief"]:
+		rush_panel()
+		return
 	var a=run.activity(offer_id)
 	var compare=offer_id in ["contract","tender"] and s.level>=2
-	dialog(a.name,"flag",607 if compare else 501,786)
+	var go=run.route_for_activity(a)
+	dialog(a.name,"flag",615 if compare else 527,831)
 	var x=dialog_x+38
-	paragraph(a.story,x,top+20,709,24)
-	txt("先取货，到指定地点交给顾客后再收款。" if pilot() and offer_id in ["pickup","express"] else "耗时 %d 小时    %s    >    %02d:%02d"%[a.hours,run.time_label(),s.hour+a.hours,int(s.minute)],x,top+130,25,INK)
+	paragraph(a.story,x,top+20,745,24)
+	var trip=run.activity_trip(a)
+	var start=run.now_minute()+trip
+	var clock_line="耗时 %d 小时     %s  >  %s"%[a.hours,clock_at(start),clock_at(start+a.hours*60)]
+	if go: clock_line="路上 %d 分钟    ·    "%trip+clock_line
+	txt(clock_line,x,top+130,23,RED if start+a.hours*60>a.until*60 else INK,0,745)
 	rule(top+166)
-	txt(activity_stats(a),x,top+211,24,GREEN,0,708)
-	var detail="完成后现金 ¥ %s    剩余体力 %d"%[money(s.money+a.cash),clampi(s.energy+a.energy,0,100)]
-	if pilot() and offer_id in ["pickup","express"]: detail="送达后结算，路费自理。每天只能接一份外快。"
+	txt(activity_stats(a),x,top+211,24,GREEN,0,745)
+	var detail="预计现金 ¥ %s    剩余体力 %d"%[money(s.money+a.cash),clampi(s.energy+a.energy,0,100)]
 	if a.npc>=0: detail+="    "+Career.PEOPLE[a.npc]+" 交情 %d / 3"%mini(3,s.contacts[a.npc]+1)
-	txt(detail,x,top+267,22,BLUE,0,705)
+	var warning=run.commit_warning() if offer_id=="consult" else ""
+	if warning: detail=warning
+	txt(detail,x,top+267,22,RED if warning else BLUE,0,745)
 	if compare:
 		var other="tender" if offer_id=="contract" else "contract"
 		var hint="看看加急大单   /   垫资 %d 元，可赚 %d 元"%[run.stake(),run.premium_fee()] if other=="tender" else "返回普通委托   /   先收 %d 元"%run.contract_advance()
-		button("act_"+other,hint,x,top+313,710,58,Color("ffcca2"),"case")
-	var why=run.unavailable(a)
-	var y=top+(403 if compare else 313)
-	button(origin_panel,"再想想",dialog_x+28,y,358,58)
-	button("accept_offer",why if why else "确认行动",775,y,358,58,GOLD,"",why!="")
-
-func market_panel():
-	dialog("海湾夜市   /   "+run.city_name(),"coin",712,870)
-	var x=dialog_x+34
-	txt("小吃摊   ·   每份成本 12 元，收摊时剩货作废",x,top+18,24)
-	txt("现金 ¥ "+money(s.money),x+797,top+18,24,GREEN,2)
-	for i in 2:
-		var y=top+71+80*i
-		txt(["进货量","单价"][i],x,y+28,24,INK)
-		for j in 3:
-			var v=[[12,24,40],Yunfan.MARKET_PRICES if pilot() else [20,25,32]][i][j]
-			var active=(stock if not i else price)==v
-			button(("stock_" if not i else "price_")+str(v),str(v)+(" 份" if not i else " 元"),x+126+j*228,y,212,56,GOLD if active else LIGHT)
-	var low=maxi(0,run.demand(price)-8)
-	var high=run.demand(price)+8
-	var cost=stock*12
-	var worst=mini(mini(stock,8) if pilot() else stock,low)*price-cost
-	var best=mini(stock,high)*price-cost
-	box(x,top+245,802,148,NAVY)
-	txt("预计需求  %d ～ %d 份      进货款 ¥ %d"%[low,high,cost],768,top+277,24,LIGHT,1)
-	txt("预计赚 %d 元"%best if worst==best else "预计盈亏   %+d  ～  %+d 元"%[worst,best],768,top+325,32,GOLD if worst<0 else CYAN,1)
-	txt("基础备餐 8 份，每完成一单多备 4 份。剩货作废，需看客流。" if pilot() else "阿棠带客 +%d 份     熟客 +%d 份     提价会减少订单"%[s.contacts[0]*3,mini(5,s.sales)],768,top+367,21,LIGHT,1)
-	txt("17:00 开市    最晚 19:00 开摊    耗时 3 小时    体力 -24",768,top+438,23,BLUE,1)
-	var why=run.trading_block(stock)
-	var label="等到 17:00 再摆摊，20:00 收工" if s.hour<17 else "进货并摆摊    /    %02d:%02d 收工"%[s.hour+3,int(s.minute)]
-	button("trade",why if why else label,x,top+491,802,66,GOLD,"coin",why!="")
+		button("act_"+other,hint,x,top+313,745,58,Color("ffcca2"),"case")
+	var why=run.activity_block(a)
+	var y=top+(410 if compare else 329)
+	var label="前往"+City.STOPS[run.activity_stop(a.id)][0] if go else "确认行动"
+	button(origin_panel if origin_panel else "close","再想想",dialog_x+28,y,375,58)
+	button("offer_venue" if go else "accept_offer",why if why else label,775,y,375,58,GOLD,"",why!="")
 
 func bank_panel():
 	dialog("晴湾银行   /   本月现金流","coin",800,940)

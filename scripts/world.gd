@@ -180,10 +180,17 @@ func panorama():
 		feet.x-=scroll
 		if feet.x< -70 or feet.x>1606: continue
 		actor(feet,1+(i+j)%3,absf(cos(cycle))>0.16,cos(cycle)<0,false,2.62,clock*0.76+j)
+	var recipient=run.delivery_stop()
+	if recipient>=0 and City.STOPS[recipient][2]==i:
+		var dx=City.STOPS[recipient][3]-scroll+114
+		if dx>=0 and dx<=1536:
+			actor(Vector2(dx,City.FEET[i]-17),1+recipient%3,false,true,false,3.22,clock+0.54)
+			icon("note",dx,City.FEET[i]-162,2)
 	var hero=s.pos-Vector2(scroll,0)
 	var riding=City.biking(s) and walking
 	if riding: scooter(hero)
 	else: actor(hero,0,walking,facing_left,false,3.75,walk_clock if walking else clock)
+	if run.scene_index()==2: rain_layer(scroll)
 	icon("arrow",hero.x,hero.y-(181 if riding else 156)+roundf(4*sin(clock*4)),2)
 	if auto_walk and route_stop<0:
 		var x=route_end-City.along(i,0)-scroll

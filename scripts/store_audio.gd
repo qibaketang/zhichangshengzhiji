@@ -1,6 +1,6 @@
 extends RefCounted
 
-# Short store cues generated in memory. Playback shares the player's effects setting.
+# Short store and street cues generated in memory. Playback shares the player's effects setting.
 const HZ=22050
 
 static func cue(notes:Array,duration:float) -> AudioStreamWAV:
@@ -27,5 +27,9 @@ static func effects() -> Dictionary:
 	return {
 		"door":cue([[0,987.77,.46,.48],[.125,739.99,.53,.43]],.66),
 		"scan":cue([[0,1397,.095,.44],[.024,1760,.061,.18]],.105),
+		"dispatch":cue([[0,392,.19,.45],[.065,587.33,.23,.42],[.16,784,.3,.36]],.47),
+		"signature":cue([[0,659.25,.28,.45],[.105,987.77,.3,.37],[.11,1318.51,.38,.14]],.5),
+		"supply":cue([[0,261.63,.13,.43],[.071,196,.17,.27],[.12,392,.16,.25]],.29),
+		"market_sale":cue([[0,523.25,.14,.36],[.062,783.99,.24,.37],[.145,1046.5,.24,.32]],.404),
 		"paid":cue([[0,784,.22,.37],[.065,988,.27,.4],[.13,1175,.38,.48],[.14,2349,.17,.105]],.52)
 	}

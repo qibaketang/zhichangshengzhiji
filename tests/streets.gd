@@ -148,7 +148,7 @@ func start():
 		data.zone=location[0]
 		data.pos=Vector2(location[1],location[2])
 		var upgraded=Career.new()
-		check(upgraded.load_state(data) and upgraded.s.version==6 and City.distance(upgraded.s,location[3])<1 and data.version==4,"old district")
+		check(upgraded.load_state(data) and upgraded.s.version==7 and City.distance(upgraded.s,location[3])<1 and data.version==4,"old district")
 	for i in 4:
 		game.run=Yunfan.new(8)
 		game.run.begin()

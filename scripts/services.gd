@@ -60,15 +60,6 @@ func services():
 			txt("已购用品可点击变现，回收价为原价的 60%。",768,top+294,21,BLUE,1)
 			if pilot(): duo("shop","家具商店","bike","通勤 · 电动车",top+330)
 			else: primary("shop","前往商店",top+330,"coin")
-		"sidejob":
-			dialog("兼职大厅   /   即时结算","coin",586,770)
-			row("cafe_route","咖啡馆顶班","在梧桐里上班   ·   前往咖啡馆   ·   报酬 %d 元"%(-run.action("side")[2]),top,"cup",LIGHT,s.side)
-			action_row("freelance",top+99,"case")
-			var a=run.activity("consult")
-			var why=run.unavailable(a)
-			row("act_consult",a.name,why if why else "4 小时   现金 +%d   体力 -37   口碑 +3"%a.cash,top+198,"chart",LIGHT,why!="")
-			txt("顶班、远程单、跑单、委托、摆摊等每天选一种。" if pilot() else "顶班和远程单每天二选一。独立咨询可另接一单。",768,top+319,22,BLUE,1)
-			duo("today","今日机会","harbor","去海湾街",top+373)
 		"savings":
 			dialog("晴湾储蓄   /   活期账户","coin",529,686)
 			txt("现金 ¥ "+money(s.money),dialog_x+36,top+17)

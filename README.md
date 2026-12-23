@@ -1,6 +1,15 @@
 # 都市职场逆袭记
 
-Godot 4.7.2 纯 GDScript 单机经营游戏，当前版本 0.12.0。用 Godot 打开 [project.godot](project.godot) 后按 F5。从负债失业开始，在晴湾市面试、打卡、领到第一份月薪，逐步还清欠款，挑战行业传奇或合伙人。操作和经济规则见 [试玩说明](docs/试玩说明.txt)。
+Godot 4.7.2 纯 GDScript 单机经营游戏，当前版本 0.13.0。用 Godot 打开 [project.godot](project.godot) 后按 F5。从负债失业开始，在晴湾市面试、打卡、领到第一份月薪，逐步还清欠款，挑战行业传奇或合伙人。操作和经济规则见 [试玩说明](docs/试玩说明.txt)。
+
+## v0.13.0 跑单、夜市与街区事件
+
+下班后打开手机的[兼职大厅](docs/jobs/hall.png)，把往返时间、体力和手头现金一起算进去。云帆试点每天只有一份外快名额，标准旅程可以分别跑一次单、摆一次摊。
+
+- **先看路线再取货。** 到滨海公园的[跑单站](docs/jobs/station.png)选单。按 J 查运单，按 M 找下一站。走到[收件人](docs/jobs/street.png)身边按 E，每站签收就入账。连送中途可选[加单](docs/jobs/handoff.png)，最后一站能帮忙赚小费。
+- **进多少、卖多贵、什么时候收摊。** 海湾街 17 点开市，最晚 21 点开摊。[看客流和回本量](docs/jobs/plan.png)，按小时决定[售价和出餐方式](docs/jobs/round2.png)。收摊时看[盈亏和流失的顾客](docs/jobs/results.png)，下一晚再改进。按 Esc 可退回未开卖的整箱，营业后可提前收摊。
+- **当天的城市消息有实际影响。** 雨天配送有补贴，夜市要少压货。按 O 看招工，到场选择[整班或短班](docs/jobs/local.png)。[偶遇](docs/jobs/event.png)会检查地点、时间和刚做的事，按 Esc 可婉拒。
+- **进度兼容。** 版本 7 存档保留旧档配送剩余的约定收入。更新前尚未结束的备餐班可按原玩法收尾一次。新开的夜市使用按轮经营。
 
 ## v0.12.0 云帆试点 · 进店购物
 
@@ -44,7 +53,7 @@ Godot 4.7.2 纯 GDScript 单机经营游戏，当前版本 0.12.0。用 Godot �
 
 在标题页点 **云帆科技 / 生存试点** 或传入 `-- --yunfan`。选[普通难度](docs/yunfan/menu.png)立即入职，也可自建角色。按 **M** 去公司，11 点前打卡。按 **F** 看急单，去便利店[选餐](docs/yunfan/food.png)，按 **B** 查账。按 **1～5** 或点击卡片连接模块。空格暂停或继续。街区时间可选 1、2、4 倍。
 
-普通难度开局 720 元，创业债务 22,000 元。第 2 天付 600 元本金，第 4 天交租 1,250 元，工资第 7 天才到账。用加班、[配送](docs/yunfan/waybill.png)、咖啡店顶班和[夜市](docs/yunfan/change.png)补缺口。攒够 1,680 元可买[电动车](docs/yunfan/ride.png)。
+普通难度开局 720 元，创业债务 22,000 元。第 2 天付 600 元本金，第 4 天交租 1,250 元，工资第 7 天才到账。用加班、[配送](docs/jobs/street.png)、咖啡店顶班和[夜市](docs/jobs/round2.png)补缺口。攒够 1,680 元可买[电动车](docs/yunfan/ride.png)。
 
 试点仅开放云帆科技，存档为 `yunfan_pilot.save`，保留一份备份。标准旅程和原有四个体验入口沿用原规则。试点从角色创建或普通开局开始，已有旅程不会自动转入。详细规则见[游戏设计文档](docs/游戏设计文档.md)。
 
@@ -75,7 +84,7 @@ Godot 4.7.2 纯 GDScript 单机经营游戏，当前版本 0.12.0。用 Godot �
 
 ![海湾街实机画面](docs/life/harbor.png)
 
-在[标题页](docs/life/title.png)选 **房租挑战**，试着在交租前补上 630 元。按 O 看[今日机会](docs/life/rent.png)，B 看[现金流](docs/life/bank.png)。可以预支工资、接跨日委托、去海湾街跑单，或在[夜市](docs/life/market.png)自己进货定价。睡醒后可[再试另一种办法](docs/life/rent_result.png)。体验模式不写入存档。
+在[标题页](docs/life/title.png)选 **房租挑战**，试着在交租前补上 630 元。按 O 看[今日机会](docs/life/rent.png)，B 看[现金流](docs/life/bank.png)。可以预支工资、接跨日委托、去滨海公园跑单，或在[夜市](docs/life/market.png)自己进货定价。睡醒后可[再试另一种办法](docs/life/rent_result.png)。体验模式不写入存档。
 
 达标 3 天或升至第 3 级后可以直接完成日常交付。升到第 3 级，还能在普通委托和[垫资大单](docs/life/tender.png)之间选择。技术线加薪幅度随职位提高。用工资和经营收入积累资金，可在同一局继续达成[财务自由](docs/life/challenge_freedom.png)。
 
@@ -89,7 +98,7 @@ v0.3.0 开放研发职业线。点击标题页的 **晋升体验** 可以直接�
 
 [晋升路线](docs/tech/roadmap.png) · [分支选择](docs/tech/branch.png) · [链路联调](docs/tech/circuit.png) · [技能研修](docs/tech/skills.png) · [猎头邀请](docs/tech/jobs.png)
 
-- [游戏设计文档 GDD v1.5](docs/游戏设计文档.md) 整理从负债失业到单项逆袭或全面成功的玩法，涵盖六职业与五种独立结局。
+- [游戏设计文档 GDD v1.17](docs/游戏设计文档.md) 整理从负债失业到单项逆袭或全面成功的玩法，涵盖六职业与五种独立结局。
 - [首版设计问答记录](docs/设计问答记录.md) 按题号保留 49 项决定和第 50 题的暂缓状态。
 - [开发路线图](docs/开发路线图.md) 对照原型列出缺口及「晴湾第一个月」的开发顺序与验收方式。
 - [经济与资产设计](docs/经济与资产设计.md) 说明月度工资、债务危机和财务自由的设计口径及待测算例。
@@ -121,14 +130,16 @@ $godot = 'D:\software\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_co
 | main.tscn | 主场景，使用 1536 × 864 等比适配 |
 | scripts/game.gd | 输入、场景切换、弹窗流程、存读档、音频 |
 | scripts/economy.gd | 时钟、分日账单、预支与短借、储蓄与基金、月结及财务自由 |
-| scripts/life.gd、life_ui.gd | 每日邀约、交情、委托、跑单、夜市定价及财务界面 |
+| scripts/life.gd、life_ui.gd | 每日邀约、交情、委托及财务界面 |
+| scripts/side_jobs.gd、side_ui.gd | 配送、经营、偶遇筛选及兼职大厅 |
+| scripts/data/courier.gd、night_market.gd | 派单估时、报价、客流、补货与订单存档校验 |
 | scripts/fishing.gd、fishing_ui.gd | 功能开发的计时、概率、判定、角色和动态屏幕 |
 | scripts/yunfan.gd、shift_ui.gd | 云帆试点的生存经济、班次、配送、饮食及操作界面 |
 | scripts/career.gd | 行动与结算、存档迁移、失败与胜利条件 |
 | scripts/office.gd、office_ui.gd、data/team.gd | 公司团队、信任、跨日事件、普通项目及晨会急单 |
 | scripts/advancement.gd | 技能、晋升、转线、猎头、跳槽和团队协助 |
 | scripts/data/ | 角色初值、岗位、公司和任务配置 |
-| scripts/content.gd | 配置引用、星期与 10 组生活和工作事件 |
+| scripts/content.gd | 配置引用、星期与 15 组生活和工作事件 |
 | scripts/link_board.gd | 联调关卡生成、线路判定与修复 |
 | scripts/actor_space.gd、world.gd | 角色站位与通行边界、室内移动、街景渲染与角色动画 |
 | scripts/ui.gd、panels.gd、services.gd、front.gd、tech_ui.gd | 即时绘制的 HUD、弹窗与按钮 |
@@ -151,20 +162,25 @@ $godot = 'D:\software\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_co
 & $godot --headless --path . --script res://tests/office.gd
 & $godot --headless --path . --script res://tests/yunfan.gd
 & $godot --headless --path . --script res://tests/retail.gd
+& $godot --headless --path . --script res://tests/jobs.gd
+& $godot --headless --path . --script res://tests/street_week.gd
 & $godot --headless --path . --script res://tests/fishing.gd
 python tests/gdd_tables.py
 & $godot --path . --script res://tests/input.gd
 & $godot --path . --resolution 1536x864 --script res://tests/screens.gd
 & $godot --path . --resolution 1280x720 --script res://tests/yunfan_screens.gd
+& $godot --path . --resolution 1280x720 --script res://tests/jobs_screens.gd
 & $godot --path . --resolution 1280x720 --script res://tests/store_screens.gd
 & $godot --path . --resolution 1280x720 --script res://tests/fishing_screens.gd
 & $godot --path . --max-fps 60 --script res://tests/fishing_play.gd
 & .\tools\build_windows.ps1 -Godot $godot
 ```
 
+[街区专项](tests/jobs.gd)检查派单截止、半途取消、签收、额外绕路、库存、经营预测、营业中读档和事件触发。[云帆首周实走](tests/street_week.gd)用两条路线各跑 24 个开局，计入街上移动、便利店购物、工位交付和夜间账单。
+
 规则测试覆盖三家公司的研发双线及原有设计和金融岗位，每条路线跑 21 个种子，共 168 局。[生活与现金流测试](tests/life.gd) 使用四种策略各跑 24 个开局，另测夜市价格范围、逾期、大单违约、旧档过渡、六个月收支及合伙人后继续经营。另验算 768 个联调棋盘，覆盖通关、辞退与再就业、首次逾期到破产、救急还款、周末、跨周项目、重复发薪、存档回读及备份恢复。[街道测试](tests/streets.gd) 遍历标准旅程九个地点和四个公交站间的路线，检查转场、车费、时钟、暂停、读档及试点商店和门诊的位置限制。[角色移动测试](tests/actor_space.gd)覆盖自主走动、迎面停让、持续接触、斜向绕行、点击目标、不同帧率下的移动、上下班和旧档恢复。[职场测试](tests/office.gd)覆盖九名同事、分支后果、保证金、项目互斥及四条交租路线。[试点测试](tests/yunfan.gd)单独检查 72 个首周开局、班次恢复及两套存档隔离。[商店测试](tests/retail.gd)覆盖三家店的货架寻路、商品使用、付款、容量、未付款离店和存档恢复。[功能开发规则测试](tests/fishing.gd)检查四种操作策略各 1,000 局的通关率与时长、10,000 次回头分布、判定边界、离焦暂停和工资结算。[实时测试](tests/fishing_play.gd)需要桌面图形和音频输出，自动交替按鼠标和空格跑一局，检查不同状态的音效、动态伴奏及 Godot 总线峰值。输入测试在引擎视口派发鼠标和键盘事件。截图测试向 dev 目录写入各界面 PNG。测试使用独立临时存档或禁用存档，不接触玩家存档。
 
-仅最后一步导出需要 Windows 模板。将 Godot 4.7.2 官方模板包中的 `windows_release_x86_64.exe` 放入 `dev/`，或安装对应版本的标准导出模板后清空预设里的自定义模板路径。构建脚本导入资源、运行规则测试并生成 `release/v0.12.0/都市职场逆袭记.exe` 和含许可文本与说明的 Windows 压缩包。仓库不包含导出模板、可执行程序或压缩包。
+仅最后一步导出需要 Windows 模板。将 Godot 4.7.2 官方模板包中的 `windows_release_x86_64.exe` 放入 `dev/`，或安装对应版本的标准导出模板后清空预设里的自定义模板路径。构建脚本导入资源、运行规则测试并生成 `release/v0.13.0/都市职场逆袭记.exe` 和含许可文本与说明的 Windows 压缩包。仓库不包含导出模板、可执行程序或压缩包。
 
 ## 当前边界
 

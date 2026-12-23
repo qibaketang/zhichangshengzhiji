@@ -59,7 +59,7 @@ func promise_text() -> String:
 	return s.office.recent
 
 func work_block() -> String:
-	if s.firm<0 or s.result or s.pending>=0 or s.unread: return "先处理当前事务"
+	if s.firm<0 or busy() or s.courier or s.stall: return "先处理当前事务"
 	if s.zone!="office": return "请先前往公司"
 	if s.handover: return "交接中，下个工作日到岗"
 	if weekend(): return "周末休息"
@@ -144,17 +144,17 @@ func headline() -> Array:
 		2: return [0,"客户想挖你走","客户看中了你的方案，介绍了另一家公司的职位。对方只等你一句话。" if dev() else "客户想把你挖去当驻场顾问，愿意先付一笔意向金。",[
 			["offer","接下私下邀约",("收到免试用的研发合同" if dev() else "立刻拿到 660 元签约意向金")+"，负责人信任 -1，口碑 -5"],
 			["consult","留下，换一次顾问合作","负责人信任 +1，下个工作日收到 %d 元顾问费"%office_pay(480)]]]
-		3: return [1,"贵人相助",peer+"接通了老客户的电话。今晚有半个小时的空档，想拿来做什么？",[
+		3: return [1,"贵人相助",peer+"接通了老客户的电话。电话里还有几分钟，你想聊些什么？",[
 			["mentor","请前辈指点","专业 +3，绩效 +12"],
 			["partner","把搭档介绍给老客户",peer+"信任 +1，下个工作日首次交付额外 +1 份"]]]
-		_: return [2,"压轴发言",rival+"抢到了本周最后一场汇报。台上只剩五分钟，你打算怎么用？",[
+		_: return [2,"压轴发言",rival+"抢到了这场汇报的压轴席位。台上只剩五分钟，你打算怎么用？",[
 			["compete","上台挑战对方的方案","体力 -14，绩效 +32，"+rival+"信任 -1"],
 			["unite","联名展示团队成果","口碑 +6，心情 +10，"+rival+"信任 +1"]]]
 
 func evening() -> Array:
 	return [0,"临时加班","客户又发来一页修改意见。留下能拿一笔现钱，可今晚的夜市就快来不及了。",[
-		["stay","留下加班，帮客户收尾","2 小时，体力 -22，心情 -10，现金 +%d，项目 +2 点"%office_pay(360)],
-		["leave","按时下班，留点时间给自己","心情 +8，仍可去夜市、接单或回家休息"]]]
+		["stay","留下加班，帮客户收尾","2 小时，体力 -22，心情 -10，现金 +%d"%office_pay(360)+("，项目 +2 点" if s.deadline else "")],
+		["leave","按时下班，留点时间给自己","心情 +8，自行安排今晚的时间"]]]
 
 func office_scene(id:String) -> Array:
 	if id=="news": return headline()
@@ -171,7 +171,7 @@ func office_scene(id:String) -> Array:
 	var task=[
 		[["report","主动汇报进度","1 小时，绩效 +12，信任 +1"],
 		["refer","争取破格推荐","信任达到 3 可用，消耗 2 信任，本次晋升所需绩效 -20"]],
-		[["lunch","请搭档吃便当","1 小时，现金 -60，体力 +15，信任 +1"],
+		[["lunch","约搭档一起用餐","1 小时，现金 -60，体力 +15，信任 +1"],
 		["help","请搭档帮忙收尾","信任达到 2 可用，消耗 1 信任，项目 +2 点"]],
 		[["spar","切磋业务","1 小时，体力 -10，专业 +2，信任 +1"],
 		["leads","一起见老客户","信任达到 3 可用，消耗 2 信任，现金 +%d，绩效 +15"%office_pay(420)]]]

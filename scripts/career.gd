@@ -22,7 +22,7 @@ func load_state(source:Dictionary) -> bool:
 	if source.has("pilot")!=s.has("pilot"): return false
 	var state=source.duplicate(true)
 	var version=state.get("version",0)
-	if version not in [1,2,3,4,5,6] or not state.has_all(["day","hour","zone","pos","firm","level","money","journal","pending","result","won"]): return false
+	if version not in [1,2,3,4,5,6,7] or not state.has_all(["day","hour","zone","pos","firm","level","money","journal","pending","result","won"]): return false
 	if state.zone not in ["town","office","home","harbor","lane","park"] and not (state.zone=="store" and s.has("pilot")): return false
 	if state.firm not in [-1,0,1,2] or state.level not in range(8 if version>=3 else 5): return false
 	if state.pending not in range(-1,EVENTS.size()) or (state.firm<0 and state.zone=="office"): return false
@@ -45,6 +45,15 @@ func load_state(source:Dictionary) -> bool:
 		state.period.start_due=state.arrears+state.late_principal+state.unpaid_interest
 		if state.arrears: state.rent_since=maxi(1,state.deadline_cash-9)
 	if version<6: state.merge(Character.office(),true)
+	if version<7:
+		state.merge(Character.street_jobs(),true)
+		if state.has("pilot"):
+			var old=state.pilot.get("courier",{})
+			if not old is Dictionary: return false
+			if old:
+				state.courier=Courier.upgrade(old)
+				if not state.courier: return false
+			state.pilot.erase("courier")
 	if not valid_office(state): return false
 	if not state.has_all(s.keys()) or state.mode not in range(3) or not state.abilities is Array or state.abilities.size()!=5: return false
 	if state.company!="":
@@ -75,9 +84,17 @@ func load_state(source:Dictionary) -> bool:
 	if City.street(state):
 		var district=City.district(state)
 		state.pos=Vector2(clampf(state.pos.x,City.MARGIN,City.WIDTH[district]-City.MARGIN),City.FEET[district])
-	state.version=6
+	state.version=7
 	if not state.period is Dictionary or not state.period.has_all(Character.period().keys()) or not state.contacts is Array or state.contacts.size()!=3: return false
 	if not state.contract is Dictionary or not state.history is Array or not state.activities is Array: return false
+	if not state.courier is Dictionary or not Courier.valid(state.courier): return false
+	if not state.stall is Dictionary or not Market.valid(state.stall,state,state.hour*60+int(state.minute)): return false
+	if not state.event_history is Dictionary: return false
+	for event_id in state.event_history:
+		if not event_id is int or event_id not in range(EVENTS.size()) or not state.event_history[event_id] is int: return false
+	if state.courier and ("delivery" not in state.activities or state.stall): return false
+	if state.stall and ("market" in state.activities or not City.at_place(state,City.MARKET) or state.pending>=0 or state.result or state.unread): return false
+	if state.has("pilot") and state.pilot.shift and (state.courier or state.stall): return false
 	if state.contract and not state.contract.has_all(["due","balance","advance","title"]): return false
 	if state.debt<state.late_principal or state.late_principal<0 or state.base_pay+state.perf_pay<state.period.advance: return false
 	s=state
@@ -144,11 +161,37 @@ func task() -> Array:
 func correct() -> int: return ((s.quiz+1)*17 + s.quiz*s.quiz*7 + s.seed + s.day*5 + s.level)%3
 func answer(i:int) -> String: return task()[2+(i-correct()+3)%3]
 func event() -> Array:
-	var item=EVENTS[s.pending]
-	if s.pending==0 and s.firm>=0:
-		item=item.duplicate()
-		item[1]=item[1].replace("小周",coworker(2))
+	if s.pending<0: return []
+	var item=EVENTS[s.pending].duplicate(true)
+	item[1]=item[1].replace("{搭档}",coworker(1) if s.firm>=0 else "老同事")
 	return item
+
+func event_option(index:int) -> Dictionary:
+	if s.pending<0 or index not in [0,1]: return {}
+	var a=event()[2+index]
+	var why=""
+	if s.money+a[1]<0: why="现金不足"
+	elif s.energy+a[2]<0: why="体力不足"
+	elif now_minute()+a[7]>1320: why="时间不够"
+	var real=a.duplicate()
+	for i in range(1,6):
+		var v=s[STATS[i]]
+		real[i+1]=clampi(v+a[i+1],0,100 if i in [1,2,4] else 999999)-v
+	var link=EVENT_LINKS.get(s.pending,[]) if not index else []
+	var social=""
+	if link:
+		var who=link[1]
+		if link[0]=="peer":
+			if s.firm>=0 and trust(who)<4: social=coworker(who)+"信任 +1"
+			else: link=[]
+		elif s.contacts[who]<3: social=PEOPLE[who]+"交情 +1"
+		else: link=[]
+	var desc=effects(real)
+	if social: desc+="   "+social
+	if a[7]: desc+="   %d 分钟"%a[7]
+	if desc.strip_edges().is_empty(): desc="状态已满，无额外变化"
+	return {"label":a[0],"why":why,"desc":desc.strip_edges(),"effect":real,"link":link}
+
 func effects(a:Array) -> String:
 	var parts=[]
 	for i in 6:
@@ -156,6 +199,39 @@ func effects(a:Array) -> String:
 	return "  ".join(parts)
 
 # label, duration, cost, energy, mood, skill, reputation, performance
+func street_offer(stop:int) -> Dictionary:
+	var travel=City.quote(s,stop).walk
+	var eta=now_minute()+travel
+	var why=""
+	var info=""
+	match stop:
+		City.DELIVERY:
+			why=side_block("delivery")
+			var offers=[]
+			for id in Courier.IDS:
+				var d=Courier.offer(s,id,scene_index(),eta)
+				if d.duration+eta<=d.end and s.energy>=d.energy: offers.append(d.pay)
+			if not why and not offers: why="到站后无可接路线，检查时间和体力"
+			if offers:
+				info="预计可接 %d 条路线   ·   最高 ¥ %d + 小费   ·   签收即结"%[offers.size(),offers.max()]
+		City.MARKET:
+			why=side_block("market")
+			var rounds=available_rounds(eta)
+			if not why and not Market.rounds(eta): why="预计赶不上 21:00 开摊"
+			if not why and s.money<Market.STOCK[0]*Market.COST: why="至少需要 72 元进货"
+			if not why and s.energy<Market.ENERGY[0]: why="至少需要 6 体力"
+			info="17 点开市，最多 %d 轮   ·   ¥ 72 起   ·   "%rounds+Market.OUTLOOK[scene_index()]
+			eta=maxi(eta,Market.START)
+		City.CAFE:
+			var a=action("side")
+			if s.side or (s.has("pilot") and gig_used()): why="今天已做过兼职"
+			elif s.courier: why="请先处理在途配送"
+			elif eta+a[1]*60>1320: why="到店后时间不够顶班"
+			elif s.energy+a[3]<0: why="体力不足"
+			info="基础报酬 ¥ %d    ·    %d 小时    体力 %d    心情 %d"%[-a[2],a[1],a[3],a[4]]
+	if not why and hunger_at(eta)==0: why="预计开工时空腹，先安排用餐"
+	return {"trip":travel,"eta":eta,"why":why,"info":info}
+
 func can_batch() -> bool: return s.level>=2 or s.wages>=3
 
 func action(id:String) -> Array:
@@ -185,6 +261,8 @@ func action(id:String) -> Array:
 func reason(id:String) -> String:
 	var a=action(id)
 	if a.is_empty(): return "暂不可用"
+	if s.stall: return "请先收摊"
+	if s.courier: return "请先处理在途配送"
 	if id in ["regular","quiz","team","batch"]:
 		if s.firm<0: return "请先入职"
 		if s.handover: return "交接完成，下个工作日上岗"
@@ -311,24 +389,26 @@ func perform(id:String, choice:int=-1):
 	if id=="quiz":
 		report=desc
 		note="攻坚成功" if succeeded else "未通过 · 本次没有交付"
-	if s.clocked and s.hour>=12 and s.zone=="office" and (s.office.kind or s.office.headline==s.day):
-		s.event_today=true
-	if not s.event_today and s.hour>=12+(s.day+s.seed)%4 and s.hour<22:
-		s.event_today=true
-		if not weekend() and s.firm>=0 and (s.day+s.seed)%3!=0:
-			s.pending=2*((s.event_no+s.seed)%5)
-		else:
-			s.pending=2*((s.event_no+s.seed)%5)+1
-		s.event_no+=1
+	queue_encounter(id)
 
 func respond(index:int):
-	if s.pending<0 or index<0 or index>1: return
-	var e=event()
-	var a=e[2+index]
-	if s.money+a[1]<0: return
-	apply_stats(a)
-	log_item(e[0]+" · "+a[0])
-	note=effects(a)
+	if s.pending<0 or index not in [0,1,2]: return
+	var title=event()[0]
+	if index==2:
+		note="已婉拒 · "+title
+		log_item(note)
+	else:
+		var option=event_option(index)
+		if option.why: return
+		apply_stats(option.effect)
+		spend_minutes(option.effect[7])
+		if option.link:
+			if option.link[0]=="peer": change_trust(option.link[1],1)
+			else: s.contacts[option.link[1]]+=1
+		note=option.desc
+		log_item(title+" · "+option.label+"   "+note)
+	s.event_history[s.pending]=s.day
+	s.event_today=true
 	s.pending=-1
 	check_end()
 
@@ -349,7 +429,8 @@ func check_end():
 	if s.rep<=0 and s.firm>=0: dismiss()
 
 func settle():
-	if s.pending>=0 or s.result!="" or s.unread: return
+	if s.pending>=0 or s.result!="" or s.unread or s.stall: return
+	if s.courier: cancel_delivery(delivery_late())
 	var missed=due()
 	var loss=loss_tonight()
 	var previous=s.dismissed

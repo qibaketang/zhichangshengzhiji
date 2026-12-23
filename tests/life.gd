@@ -64,6 +64,31 @@ func cashflow():
 	r.settle()
 	check(r.s.last.bridge==880 and r.overdue()==2297 and not r.s.period.bridge,"unpaid bridge rolls over once")
 
+const City=Career.City
+func travel(r,stop):
+	var q=City.quote(r.s,stop)
+	check(q.walk_ok,"enough time to reach "+City.STOPS[stop][0])
+	r.spend_minutes(q.walk)
+	City.doorstep(r.s,stop)
+
+func deliver(r,key):
+	travel(r,City.DELIVERY)
+	if not r.take_delivery(key): return false
+	while r.s.courier:
+		travel(r,r.delivery_stop())
+		if not r.deliver(): return false
+	return true
+
+func trade(r,count,price,method=0):
+	travel(r,City.MARKET)
+	if r.s.hour<17: check(r.wait_for_market(),"explicit wait")
+	if not r.open_stall(count,price): return false
+	while r.s.stall:
+		var stock=r.s.stall.stock
+		if not stock: return r.close_stall()
+		if not r.sell_hour(price,method): return false
+	return true
+
 func play_week(strategy:String,value:int):
 	var r=Career.new(value)
 	r.join_company(0,"dev")
@@ -71,6 +96,8 @@ func play_week(strategy:String,value:int):
 	for day in range(1,8):
 		var s=r.s
 		if day<=5:
+			travel(r,City.FIRM)
+			s.zone="office"
 			if day<=3:
 				r.punch()
 				r.perform("quiz",r.correct())
@@ -89,17 +116,20 @@ func play_week(strategy:String,value:int):
 			"advance":
 				if day==3: check(r.draw_salary() and not r.draw_salary(),"advance once")
 			"courier":
-				if day<=4: check(r.life_action("express"),"delivery")
+				if day<=4: check(deliver(r,"express"),"delivery")
 			"loan":
 				if day==1: check(r.borrow(),"bridge")
-				if day<=2: check(r.life_action("express"),"deliver twice")
+				if day<=2: check(deliver(r,"express"),"deliver twice")
 			"market":
-				if day<=6 and s.energy<50: r.life_action("breeze")
-				if day<5: check(r.life_action("pickup"),"short order")
+				if day<=6 and s.energy<50:
+					travel(r,City.COURT)
+					r.life_action("breeze")
+					if s.pending>=0: r.respond(2)
+				if day<5: check(deliver(r,"pickup"),"short order")
 				if day<=6:
-					# Trade more on busy days, never borrow or pre-draw wages.
-					var units=24 if r.demand(32)>=31 else 12
-					check(r.trade(units,32),"night market %d d%d e%d"%[value,day,s.energy])
+					var units=24 if r.market_plan(24,25).low>=24 else 12
+					check(trade(r,units,25),"night market %d d%d e%d"%[value,day,s.energy])
+					if s.pending>=0: r.respond(2)
 		var end=r.schedule()[0].left
 		r.settle()
 		check(not r.overdue() and not r.s.result and r.s.money==end,"unbroken cash flow "+strategy+str(value)+" d"+str(day))
@@ -133,13 +163,16 @@ func offers():
 	r.settle()
 	r.s.unread=false
 	check(r.s.contract.due==8 and r.life_action("finish"),"cross-month settlement")
-	check(r.life_action("pickup") and not r.life_action("express"),"choose route")
+	check(deliver(r,"pickup") and not r.life_action("express"),"choose route")
+	travel(r,City.BOOKS)
 	check(r.life_action("read") and not r.life_action("club") and r.s.skills.architecture==6,"choose study")
+	if r.s.pending>=0: r.respond(2)
 	check(not r.life_action("consult"),"consulting gate")
 	r.s.skill=20
 	check(r.life_action("consult"),"consult")
 	r=Career.new(8)
 	r.join_company(0,"dev")
+	r.s.zone="office"
 	r.punch()
 	check(r.life_action("pitch") and r.s.xp>=27 and not r.s.paid,"pitch not work")
 	check(not r.can_batch(),"batch locked")
@@ -177,20 +210,21 @@ func market():
 			for price in [20,25,32]:
 				var r=Career.new(seed_value)
 				var x=r.s.money
-				var lo=mini(stock,maxi(0,r.demand(price)-8))*price-stock*12
-				var hi=mini(stock,r.demand(price)+8)*price-stock*12
-				check(r.trade(stock,price) and r.s.hour==20 and r.s.energy==76,"wait for market")
-				check(r.s.money-x>=lo and r.s.money-x<=hi and not r.trade(stock,price),"price boundaries")
+				var plan=r.market_plan(stock,price)
+				check(trade(r,stock,price) and r.s.hour<=20 and r.s.energy>=82,"wait for market")
+				check(r.s.money-x>=plan.min_profit and r.s.money-x<=plan.max_profit and not r.open_stall(stock,price),"price boundaries")
 				loss=loss or r.s.money<x
 				gain=gain or r.s.money>x
 	check(loss and gain,"both market outcomes")
 	var r=Career.new()
 	r.s.money=143
-	check(not r.trade(12,25) and not r.trade(-1,32) and not r.trade(12,500),"invalid trade")
+	City.doorstep(r.s,City.MARKET)
+	r.s.hour=17
+	check(not r.open_stall(12,25) and not r.open_stall(-1,32) and not r.open_stall(12,500),"invalid trade")
 	r.s.money=1000
-	r.s.hour=19
+	r.s.hour=21
 	r.s.minute=1
-	check(not r.trade(24,25),"late trade")
+	check(not r.open_stall(24,25),"late trade")
 
 func assets():
 	var r=Career.new(8)
@@ -243,7 +277,7 @@ func migrate():
 	check(r.s.money==800 and r.s.last.fee==100 and not r.s.legacy_cycle,"old payday preserved")
 	r.s.unread=false
 	r.settle()
-	check(r.s.money==750 and r.s.version==6,"nightly charges after migration")
+	check(r.s.money==750 and r.s.version==7,"nightly charges after migration")
 
 
 # Play the real career, keep working after partner, save the earned income and retire.
@@ -263,8 +297,12 @@ func career_to_freedom():
 				partner_day=s.day
 				s.result=""
 		else:
+			travel(r,City.COURT)
 			r.life_action("breeze")
+			if s.pending>=0: r.respond(2)
+			travel(r,City.BOOKS)
 			r.life_action("read")
+			if s.pending>=0: r.respond(2)
 			if s.skills.team<80: r.train(2)
 		if s.day==3: r.draw_salary()
 		if s.money>=10000 and r.repayable()>0: r.repay(r.repayable())

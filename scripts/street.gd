@@ -100,6 +100,7 @@ func street_art(index:int,rect:Rect2):
 	if mix>0: draw_texture_rect(DUSK[index],rect,false,Color(1,1,1,mix))
 
 func street_effects(i:int,scroll:float):
+	if run.scene_index()==2: return
 	if i==0 or i==1:
 		for j in 36:
 			var x=fmod(j*333.3+clock*27+sin(j+clock*1.5)*27,City.WIDTH[i])-scroll
@@ -126,6 +127,24 @@ func street_effects(i:int,scroll:float):
 				var h=roundf(sin(clock*5+j)*k*1.4)
 				fill(x-4*k-4,y-h,4,3,LIGHT)
 				fill(x+4*k,y-h,4,3,LIGHT)
+
+# Visible feedback for the same showers that affect the station and evening sales.
+func rain_layer(scroll:float):
+	fill(0,0,1536,864,Color("25346657"))
+	for j in 138:
+		var x=roundf(fposmod(j*271.5-scroll*.72-clock*(117+j%13),1550))
+		var y=roundf(fmod(j*137.17+clock*(608+j%17*13),864))
+		var c=Color("cdf4ff8c") if j%4==0 else Color("dbeaff53")
+		fill(x,y,2,8,c)
+		fill(x-2,y+8,2,7,c)
+	for j in 26:
+		var age=fmod(clock*1.9+j*.61,1.0)
+		var x=roundf(fposmod(41+j*167.5-scroll,1536))
+		var y=roundf(648+fmod(j*47.0,102))
+		var span=roundf(age*18)
+		var c=Color(0.72,0.86,1.0,0.59*(1-age))
+		fill(x-span,y,span*2,2,c)
+		if j%2: fill(x-span/2,y+4,span,2,c)
 
 # Ground lines come from the surrounding facade sills, independently of the walking lane.
 const SHOP_BASE=[642,569,619,605]
@@ -302,7 +321,8 @@ func sign_board(stop:int,local:int,scroll:float,near:int):
 		if on and (hover or near==local): icon("arrow",x,y+29,2)
 		return
 	if on and hit("go"+str(local),x-w/2,y-28,w,60): hover=true
-	var active=hover or near==local or (auto_walk and stop==route_stop)
+	var receiver=stop==run.delivery_stop()
+	var active=hover or near==local or (auto_walk and stop==route_stop) or receiver
 	var work=s.firm>=0 and stop==s.firm+City.FIRM
 	if active: y-=4
 	box(x-w/2,y-27,w,54,GOLD if active else NAVY,work or active)
@@ -310,6 +330,15 @@ func sign_board(stop:int,local:int,scroll:float,near:int):
 	txt(p[0],x+18,y,24,INK if active else LIGHT,1)
 	icon("arrow",x,y+36,1.5)
 	if work: icon("star",x+w/2-4,y-27,2)
+	if receiver:
+		var label=Career.Courier.PARCELS[stop][1]+" · 待签收"
+		slab(x-112,y-81,224,45,GREEN,5)
+		txt(label,x,y-60,21,LIGHT,1,210)
+	elif stop==run.activity_stop("rush") and not run.activity_block(run.activity("relief")):
+		var label="招工  ·  "+run.activity("rush").name
+		var light=on and hit("act_rush",x-121,y-82,242,45)
+		slab(x-121,y-82,242,45,GOLD if light else GREEN,5)
+		txt(label,x,y-60,21,INK if light else LIGHT,1,226)
 
 func bus_stop(i:int,scroll:float):
 	var x=City.BUS_POLE[i]-scroll
@@ -343,7 +372,9 @@ func street_controls(i:int,near:int,scroll:float):
 		hint="前往 "+City.STOPS[route_stop][0]+"   ·   "+arrival_text(City.quote(s,route_stop).walk)+" 到达"
 	elif auto_walk and route_stop==STATION: hint="前往 "+City.NAMES[i]+"站"
 	elif City.at_station(s): hint="E   查看公交线路"
-	elif near>=0: hint="E   进入 "+City.STOPS[City.locations(s,i)[near]][0]
+	elif near>=0:
+		var stop=City.locations(s,i)[near]
+		hint="E   交给"+Career.Courier.PARCELS[stop][1] if stop==run.delivery_stop() else "E   进入 "+City.STOPS[stop][0]
 	elif s.pos.x<95 and i==0: hint="已到西端，向右走前往商务街"
 	elif s.pos.x>City.WIDTH[i]-95 and i==3: hint="已到东端，向左走返回滨海公园"
 	var can_act=not auto_walk and (near>=0 or City.at_station(s))
@@ -381,18 +412,22 @@ func city_map():
 			var sx=dx+16+roundf(281.0*p[3]/City.WIDTH[i])
 			slab(sx-6,y+154,13,13,GOLD if j==destination else LIGHT,2)
 			var label=p[0]+("  ·  任职" if s.firm>=0 and j==s.firm+City.FIRM else "")
+			if j==run.delivery_stop(): label=p[0]+" · 签收"
 			button("stop_"+str(j),label,dx+12,y+181+entries.find(j)*52,289,44,GOLD if j==destination else PAPER,p[1])
 		icon("bus",dx+16+roundf(281.0*City.BUS_POLE[i]/City.WIDTH[i]),y+160,1.5)
 		if i==here: icon("pin",dx+16+roundf(281.0*City.road_x(s)/City.WIDTH[i]),y+157,2)
 	var info=dest[6]
-	if signed_route: info="已签约，前往公司报到"
+	if destination==run.delivery_stop():
+		info="%s等在门口   ·   剩 %d 分钟，签收需 %d 分钟"%[Career.Courier.PARCELS[destination][1],s.courier.end-run.now_minute(),s.courier.sign]
+		if run.remaining_trip()>s.courier.end-run.now_minute(): info+="   ·   预计会超时"
+	elif signed_route: info="已签约，前往公司报到"
 	elif destination==City.HOME and run.homeless(): info="欠租中，补缴后才能回家"
 	elif not q.near and not q.walk_ok: info=mode+"时间不足，22:00 收工"
 	txt(dest[0]+"   /   "+info,x+4,top+485,24,INK,0,1024)
 	txt("现金 ¥ "+money(s.money),x+1291,top+485,22,GREEN,2)
 	rule(top+515)
 	var foot=mode+"至"+dest[0]+"   %d 分钟   %s 到达"%[q.walk,arrival_text(q.walk)]
-	if q.near: foot="进入"+dest[0]
+	if q.near: foot="门口签收" if destination==run.delivery_stop() else "进入"+dest[0]
 	var stop=City.station_walk(s)
 	var station=mode+"至"+City.NAMES[here]+"站    %d 分钟"%stop.walk
 	if stop.near: station="查看本站线路"

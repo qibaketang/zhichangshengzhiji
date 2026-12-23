@@ -2,11 +2,12 @@ extends "res://scripts/shift_ui.gd"
 
 func panels():
 	match panel:
-		"handoff":
-			var d=s.pilot.courier
-			dialog("配送   /   "+City.STOPS[run.delivery_stop()][0],"bolt",350,775,false)
-			txt("到达送货点，限时还剩 %d 分钟。全部签收后到账 %d 元。"%[d.end-run.now_minute(),d.pay],768,top+50,24,INK,1,720)
-			duo("close","稍后再送","dropoff","交给顾客",top+133)
+		"delivery","waybill","route_info","handoff","delivery_done","return_order","market","stall","wrap_up","market_done","wait_market","sidejob": dispatch_panels()
+		"gig_conflict":
+			dialog("到期委托尚未完成","flag",352,853)
+			txt(run.commit_warning(),768,top+33,24,RED,1,780)
+			txt("接下这一单就会用完今天的外快名额。",768,top+95,23,BLUE,1)
+			duo("accept_conflict","仍要接单","act_finish","先看看委托",top+156)
 		"pilot_help": pilot_guide()
 		"agenda": agenda_panel()
 		"shift": shift_panel()
@@ -24,7 +25,7 @@ func panels():
 		"brief": brief_panel()
 		"talk": talk_panel()
 		"office_summary": office_summary()
-		"today","activity","receipt","bank","finance","fund","freedom","market","court","delivery","books","nights": life_panel()
+		"today","activity","receipt","bank","finance","fund","freedom","court","books","nights": life_panel()
 		"welcome":
 			dialog("第一天   /   重新出发","flag",556,790,false)
 			var x=dialog_x+36
@@ -110,13 +111,16 @@ func panels():
 			txt("当前现金 ¥ %d     "%s.money+run.pressure().label,768,top+294,22,BLUE,1)
 		"event":
 			var e=run.event()
-			dialog(e[0]+" · 突发事件","flag",470,758,false)
-			paragraph(e[1],dialog_x+32,top+12,693)
+			var place="公司" if s.zone=="office" else ("公寓" if s.zone=="home" else City.NAMES[City.district(s)])
+			dialog(e[0]+"    /    "+place+"   ·   "+run.time_label(),"flag",596,907,false)
+			paragraph(e[1],dialog_x+34,top+16,832)
 			for i in 2:
-				var a=e[2+i]
-				var shortfall=a[1]+s.money<0
-				row("choice"+str(i),a[0],run.effects(a) if not shortfall else "现金不足",top+113+i*95,"",LIGHT,shortfall)
-			txt(run.notice if run.notice else "当前现金 %d 元    体力 %d    心情 %d    口碑 %d"%[s.money,s.energy,s.mood,s.rep],768,top+326,21,BLUE,1,678)
+				var option=run.event_option(i)
+				var info=option.desc
+				if option.why: info=option.why+"   /   "+info
+				row("choice"+str(i),option.label,info,top+105+i*96,"heart" if option.link else "note",LIGHT,option.why!="")
+			txt("现金 ¥ %d    体力 %d    心情 %d    口碑 %d"%[s.money,s.energy,s.mood,s.rep],768,top+328,23,BLUE,1)
+			button("choice2","婉拒    ·    不消耗时间  Esc",dialog_x+28,top+381,dialog_w-56,63,PAPER)
 		"sleep":
 			dialog("结束第 %d 天  ·  "%s.day+run.date_label(),"moon",558,806,s.hour<22)
 			var last=run.weekday()==6
@@ -132,7 +136,7 @@ func panels():
 			if loss and s.rep<=loss: msg="口碑将归零，你会被辞退。已赚工资保留。"
 			if s.deadline_cash==s.day and left<0: msg="最后期限已到，欠款未补齐将破产！"
 			txt(msg,768,top+155,24,RED if loss or run.overdue() else BLUE,1)
-			txt(("大单未交付，损失垫款 %d 元、口碑 -10"%run.escrow() if run.escrow() else "委托未交付，今晚退 %d 元、口碑 -10"%run.contract_advance()) if run.missed_job() else ("今晚先发薪 %d 元，再扣账单。"%tonight.pay if last else "19 点前入睡有额外恢复。到期未还本金加收 5% 罚息。"),768,top+207,21,BLUE,1)
+			txt(("大单未交付，损失垫款 %d 元、口碑 -10"%run.escrow() if run.escrow() else "委托未交付，今晚退 %d 元、口碑 -10"%s.contract.advance) if run.missed_job() else ("今晚先发薪 %d 元，再扣账单。"%tonight.pay if last else "20 点前入睡有额外恢复。到期未还本金加收 5% 罚息。"),768,top+207,21,BLUE,1)
 			var tip="已逾期 %d 元，计入今晚余额预测。"%run.overdue() if run.overdue() else "存款和基金不会自动抵扣，缺钱时可以去银行取回。"
 			if s.deadline==s.day and s.office.bond: tip="急单违约，已付的 %d 元保证金不再返还。"%s.office.bond
 			elif s.office.follow: tip=run.promise_text()
@@ -160,7 +164,7 @@ func panels():
 				duo("preview_end","回到标题","survival","再试一种办法",top+215)
 				primary("today","继续体验 · 今日机会",top+298)
 				return
-			dialog("第 %d 天 · "%s.day+Career.DAYS[run.weekday()],"sun",456,798,pilot())
+			dialog("第 %d 天 · "%s.day+Career.DAYS[run.weekday()]+"   /   "+run.city_name(),"flag",513,842,pilot())
 			txt(run.report,768,top+16,24,INK,1,690)
 			txt("昨日"+run.note,768,top+71,23,BLUE,1,690)
 			var tip="周末不用交付，进修或兼职吧。" if run.weekend() else ("今天记得去工位打卡。" if s.firm>=0 else "新的一天，去看看招聘吧。")
@@ -169,8 +173,11 @@ func panels():
 			if run.overdue(): tip="尚欠 %d 元，第 %d 天结束前补齐。"%[run.overdue(),s.deadline_cash]
 			txt(tip,768,top+128,24,RED if run.overdue() else GREEN,1,733)
 			txt(s.day_log+("    健康 %+d    饱腹 %d"%[s.pilot.last_health,run.hunger()] if pilot() else ""),768,top+183,23,INK,1,735)
-			if pilot(): primary("mission","查看今日任务",top+244,"flag")
-			else: duo("close","开始新的一天","today","今日机会 · "+run.city_name(),top+244)
+			var bulletin=run.activity("rush").name+"在"+City.STOPS[run.activity_stop("rush")][0]+"招工   ·   "+Market.OUTLOOK[run.scene_index()]
+			if run.missed_job(): bulletin="今天有委托待交付，最晚 %02d:00 开工。"%(13 if run.escrow() else 19)
+			txt(bulletin,768,top+239,21,RED if run.missed_job() else BLUE,1,760)
+			if pilot(): primary("mission","查看今日任务",top+290,"flag")
+			else: duo("close","开始新的一天","today","今日机会",top+290)
 		_: auxiliary()
 
 func auxiliary():
@@ -216,7 +223,7 @@ func auxiliary():
 				duo("save","立即存档","pilot_exit" if pilot() else "restart","保存回标题" if pilot() else "重新开始",top+152)
 				duo("quit","保存并退出","close","继续游戏",top+228)
 				txt("行动后自动保存，下次启动继续本局。" if saved_ok else "自动保存失败，请检查磁盘空间。",768,top+338,22,BLUE if saved_ok else RED,1)
-			txt("晴湾市    v0.12.0    /    Godot 4.7",768,top+394,20,MUTE,1)
+			txt("晴湾市    v0.13.0    /    Godot 4.7",768,top+394,20,MUTE,1)
 		"restart":
 			dialog("重新开始","flag",300,620,false)
 			txt("新角色出发时会覆盖本局存档。确定重新开始？",768,top+32,24,INK,1)

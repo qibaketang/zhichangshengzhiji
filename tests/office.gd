@@ -204,7 +204,7 @@ func migration():
 	var old=r.s.duplicate(true)
 	old.erase("office")
 	old.version=5
-	check(r.load_state(old) and r.s.version==6 and r.s.deadline==3 and not r.s.office.kind,"v5 ordinary project")
+	check(r.load_state(old) and r.s.version==7 and r.s.deadline==3 and not r.s.office.kind,"v5 ordinary project")
 	check(not old.has("office") and old.version==5,"v5 not overwritten")
 	for key in ["bonds","kind","referral","follow","bond"]:
 		var corrupt=r.s.duplicate(true)
@@ -232,7 +232,13 @@ func scenarios():
 			r.perform("regular")
 			if s.pending>=0: r.respond(1)
 			check(r.decide("news",1),"consultancy")
-			check(r.trade(12,32),"night market")
+			r.spend_minutes(game.City.quote(s,game.City.MARKET).walk)
+			game.City.doorstep(s,game.City.MARKET)
+			if s.hour<17: check(r.wait_for_market(),"wait for market")
+			# In the rain, choose a smaller lot at a regular price and refill only once.
+			check(r.open_stall(12,25),"night market")
+			for hour in 3: check(r.sell_hour(25,1,hour==1),"pitch to passers-by")
+			check(r.job_receipt.sold==18 and r.job_receipt.revenue-r.job_receipt.cost==222,"rainy day net")
 		if s.pending>=0: r.respond(1)
 		r.settle()
 		check(s.day==4,"rent day")
