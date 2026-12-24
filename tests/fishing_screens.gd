@@ -87,6 +87,7 @@ func start():
 	game.activate("fish_leave")
 	game.activate("pilot")
 	game.activate("pilot_quick")
+	game.activate("skip_inner")
 	game.at_stop(2)
 	game.enter_place(0)
 	await shot("before_work")

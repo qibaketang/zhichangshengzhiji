@@ -114,11 +114,12 @@ func start():
 		job.s.unread=false
 	check(job.s.result=="broke" and job.s.money==0,"bankruptcy")
 	job=Career.new(1)
+	job.s.money=850
 	job.buy(0)
 	job.buy(0)
 	check(job.s.money==390 and job.s.upgrades.size()==1,"buy once")
-	job.s.hour=21
-	check(job.reason("study")!="" and job.reason("coffee")=="","22:00")
+	job.s.hour=23
+	check(job.reason("study")!="" and job.reason("coffee")=="","24:00")
 	var game=load("res://main.tscn").instantiate()
 	root.add_child(game)
 	game.save_path="user://qa-%d.bin"%Time.get_ticks_usec()

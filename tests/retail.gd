@@ -70,13 +70,13 @@ func guards():
 	verify(not Retail.pick(s,0),"basket limit")
 	s.pos=Room.spot(s,Room.TILL)
 	s.retail.bag[4]=1
-	verify(not Retail.checkout(r) and s.money==720,"backpack limit")
+	verify(not Retail.checkout(r) and s.money==286,"backpack limit")
 	Retail.remove_one(s.retail.basket,0)
 	verify(Retail.checkout(r) and s.retail.bag[0]==11,"remove one to fit")
 	s.money=1
 	s.pilot.base=0
 	verify(not r.eat(3),"use remaining food first")
-	s.hour=21
+	s.hour=23
 	s.minute=56
 	verify(not Retail.use_item(r,0) and s.retail.bag[0]==11,"no consumption past close")
 	var broken=s.duplicate(true)
@@ -133,7 +133,7 @@ func paths():
 			if game.auto_walk: game._process(.025)
 		verify(game.panel=="leave_shop","unpaid exit warning")
 		game.activate("put_back")
-		verify(City.at_place(game.s,shop) and not game.s.retail.basket and not game.s.retail.bag and game.s.money==720,"unpaid goods returned")
+		verify(City.at_place(game.s,shop) and not game.s.retail.basket and not game.s.retail.bag and game.s.money==286,"unpaid goods returned")
 
 func disk_roundtrip():
 	game.run=fresh(City.STORE)

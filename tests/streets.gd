@@ -34,8 +34,9 @@ func start():
 	root.add_child(game)
 	game.started=true
 	var doors=["","cafe","offer","offer","offer","court","delivery","market","books"]
-	for a in City.STORE:
-		for b in City.STORE:
+	var stops=range(City.STORE)+range(City.GARDEN,City.TICKET+1)
+	for a in stops:
+		for b in stops:
 			fresh(a)
 			var q=City.quote(game.s,b)
 			var start=game.s.money
@@ -43,7 +44,7 @@ func start():
 			game.activate("walk_route")
 			follow()
 			var tag="%d to %d"%[a,b]
-			check(game.panel==doors[b],"walk interaction "+tag)
+			check(game.panel==("venue" if b>=City.GARDEN else doors[b]),"walk interaction "+tag)
 			check(City.distance(game.s,b)<0.02,"walk position "+tag)
 			check(game.s.money==start,"free walk "+tag)
 			check(absf((game.s.hour-8)*60+game.s.minute-q.walk)<0.03,"walking clock "+tag)
@@ -115,6 +116,8 @@ func start():
 	old=game.s.duplicate(true)
 	game.activate("ride_1")
 	check(old==game.s and game.panel=="station","too late for bus")
+	game.s.hour=23
+	old=game.s.duplicate(true)
 	game.open_map(8)
 	game.activate("walk_route")
 	check(old==game.s and game.panel=="map","too late for walk")
@@ -137,18 +140,18 @@ func start():
 	game.run.resign()
 	check(game.s.zone=="town" and game.street_near()==1,"resign exits office")
 	fresh(1)
-	game.s.hour=21
+	game.s.hour=23
 	game.s.minute=59.8
 	game.walk_street(6)
 	game._process(0.1)
-	check(game.panel=="sleep" and not game.auto_walk and game.s.hour==22 and game.s.zone=="lane","night interrupts walk")
+	check(game.panel=="sleep" and not game.auto_walk and game.s.hour==24 and game.s.zone=="lane","night interrupts walk")
 	for location in [["town",304,561,1],["town",1231,559,0],["town",1244,511,4],["harbor",570,556,6],["harbor",941,556,7]]:
 		var data=Career.new().s
 		data.version=4
 		data.zone=location[0]
 		data.pos=Vector2(location[1],location[2])
 		var upgraded=Career.new()
-		check(upgraded.load_state(data) and upgraded.s.version==7 and City.distance(upgraded.s,location[3])<1 and data.version==4,"old district")
+		check(upgraded.load_state(data) and upgraded.s.version==8 and City.distance(upgraded.s,location[3])<1 and data.version==4,"old district")
 	for i in 4:
 		game.run=Yunfan.new(8)
 		game.run.begin()

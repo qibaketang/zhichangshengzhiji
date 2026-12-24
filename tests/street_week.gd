@@ -128,7 +128,7 @@ func market():
 	var target=12 if r.scene_index()==2 or s.money<288 else 24
 	var capital=s.money
 	game.activate("stock_"+str(target))
-	game.activate("price_18")
+	game.activate("price_15")
 	game.activate("open_stall")
 	if not check(game.panel=="stall","open stall "+r.trading_block(target)): return
 	for i in 3:
@@ -137,7 +137,7 @@ func market():
 		if r.can_eat_skewer() and r.hunger_at(r.now_minute()+60*(a.limit-i))<10: game.activate("eat_skewer")
 		var reserve=6*(a.limit-i-1)
 		var can_call=s.energy>=10+reserve
-		var price=21 if r.round_forecast(21,1).low>=mini(6,a.stock) else 18
+		var price=17 if r.round_forecast(17,1).low>=mini(6,a.stock) else 15
 		var method=1 if can_call else 0
 		var f=r.round_forecast(price,method)
 		game.activate("price_"+str(price))
@@ -186,11 +186,13 @@ func week():
 				game.required_panel()
 				resolve()
 		if day<7:
-			if r.hunger()<36:
+			if r.hunger()<36 and (s.money>=8 or "food3" not in s.activities):
 				if not eat(): return false
 			if strategy=="market" and s.money>=144 and s.energy>=18 and r.street_offer(City.MARKET).why=="":
 				market()
-			else: courier()
+			else:
+				courier()
+				if s.energy>=30 and r.hunger()>14 and not r.street_offer(City.DELIVERY).why: courier()
 			check(r.gig_used() and s.pilot.today_extra!=0,"one side job")
 			check(not r.begin_shift("side"),"daily slot consumed")
 		if seed_number==1:
@@ -198,12 +200,17 @@ func week():
 		if r.overdue() and s.money>=r.overdue(): r.repay(r.overdue())
 		var copy=Yunfan.new()
 		check(copy.load_state(s) and copy.s==s,"night save")
-		game.activate("sleep")
+		if day==3:
+			go(City.GARDEN)
+			game.activate("invite_camp")
+			check(s.outside and game.panel=="sleep","stay at the park")
+		else: game.activate("sleep")
 		game.activate("settle")
 		if s.result=="broke": return false
 		if s.unread: game.activate("read")
 		else: game.activate("next")
-	return s.day==8 and s.debt==21000 and not r.overdue() and not s.dismissed
+		if game.panel=="thought": game.activate("skip_inner")
+	return s.day==8 and s.debt==21250 and not r.overdue() and not s.dismissed
 
 func start():
 	game=load("res://main.tscn").instantiate()

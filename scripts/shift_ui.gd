@@ -25,15 +25,15 @@ func pilot_start_panel():
 	var hero=px.person(0,false,0,fmod(clock,4.0)>3.85)
 	draw_texture_rect_region(hero,Rect2(x+23,y+23,118,118),Rect2(0,0,26,26))
 	txt("试用期第一天",x+175,y+43,34,GOLD)
-	txt("工资要等到第 7 天。房东说，第 4 天就得交租。",x+175,y+92,25,LIGHT)
+	txt("日租每晚结。距离发薪，还有七个晚上。",x+175,y+92,25,LIGHT)
 	txt("研发实习生   ·   月薪 ¥ 3,650   ·   11 点前打卡",x+175,y+132,21,CYAN)
 	for j in 3:
 		var l=x+310*j
 		box(l,y+188,300,107,LIGHT)
 		icon(["coin","home","book"][j],l+39,y+240,3)
-		txt(["开局现金","第 4 天房租","创业负债"][j],l+78,y+219,21,BLUE)
-		txt(["¥ 720","¥ 1,250","¥ 22,000"][j],l+78,y+262,31,GREEN if j==0 else RED)
-	txt("第 2 天还 600 元，吃饭另付。欠租只宽限两天，等不到发薪。",x+6,y+340,24)
+		txt(["开局现金","每晚日租","创业负债"][j],l+78,y+219,21,BLUE)
+		txt(["¥ 286","¥ 78","¥ 22,000"][j],l+78,y+262,31,GREEN if j==0 else RED)
+	txt("第 2 天先还 300 元。今晚可以打零工，也能去听潮公园过夜。",x+6,y+340,24)
 	txt("J 今日任务   ·   M 地图   ·   F 部门动态   ·   B 查账",x+6,y+390,22,BLUE)
 	rule(y+429)
 	if pilot_error:
@@ -250,7 +250,7 @@ func payout_panel():
 	txt("完成 %d / %d 单    ·    交付 %+d    ·    "%[r.good,r.total,r.units]+run.pressure().label,768,top+173,24,INK,1,820)
 	txt("体力 %+d     心情 %+d     饱腹 %+d     心情对工单的加成 %+d"%[r.energy,r.mood,r.food,r.morale],768,top+221,22,BLUE,1,828)
 	paragraph(r.line,x+12,top+279,818,22,BLUE)
-	if s.pending>=0 or s.unread or s.result or s.hour>=22: primary("next","继续    /    "+run.time_label(),top+397,"flag")
+	if s.pending>=0 or s.unread or s.result or s.hour>=24: primary("next","继续    /    "+run.time_label(),top+397,"flag")
 	else: duo("next","返回现场","mission","下一步 · "+run.next_step().title,top+397)
 
 func pilot_guide():
@@ -259,8 +259,8 @@ func pilot_guide():
 		["任务","J 查看任务。工作日 11 点前打卡。按 M 找地点，到公交站乘车。"],
 		["上班","工单按顺序点，完成 2 单可收工，Esc 可退出。功能开发每天一次。"],
 		["生活","点击货架选购，到收银台付款，背包中使用。海湾超市另有生鲜。"],
-		["外快","每天选一份。跑单按 J 看运单，夜市按轮定价，按 Esc 可收摊。"],
-		["账单","2 日还款，4 日交租，6 日再还，7 日发薪。逾期宽限两天。"],
+		["外快","每天选一类，配送至多三趟。帮厨合格三碗包饭，酒吧 17 点招工。"],
+		["账单","日租每晚结，2、4、6 日还款，7 日发薪。午夜前可去公园露宿。"],
 		["周转","按 B 查账，每月在预支和短借中二选一。"],
 		["晋升","F 找同事，C 看条件，升到第 3 级且达标 5 天可批量工作。"],
 		["存档","云帆试点单独存档。按 Esc 可保存回标题。"]]

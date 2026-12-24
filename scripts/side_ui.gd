@@ -4,8 +4,8 @@ const Courier=Career.Courier
 const Market=Career.Market
 const SEAFOAM=Color("afe6cc")
 const PEACH=Color("ffba89")
-var stock=24
-var price=25
+var stock=12
+var price=15
 var method=0
 var restock=false
 var selected_route="pickup"
@@ -21,7 +21,7 @@ func dispatch_panels():
 		"return_order":
 			dialog("退回剩余包裹","bolt",396,814,false)
 			txt("本单已收 ¥ %d，退单后这笔钱仍然保留。"%s.courier.paid,768,top+30,26,GREEN,1)
-			txt("心情 -%d，今天不能再接配送。"%mini(2,s.mood),768,top+88,24,INK,1)
+			txt("心情 -%d，已经取货的这一趟算入今日次数。"%mini(2,s.mood),768,top+88,24,INK,1)
 			txt("未签收的货物超时会扣 5 点心情。",768,top+143,22,BLUE,1)
 			duo("waybill","继续配送","return_ok","退单并去休息" if stop_for_sleep else "确认退单",top+198)
 		"delivery_done": delivery_done()
@@ -74,9 +74,9 @@ func delivery_board():
 		txt("另可得 ¥ %d"%d.tip,x+w-66,y+73,21,MUTE if why else BLUE,2)
 		if not why: txt(">",x+w-33,y+52,30,EDGE,1)
 	rule(top+488)
-	var info="每天限一单，下午 5 点换一批线路。"
+	var info="今天已取货 %d / 3 趟，每趟和 17 点后都换新路线。"%s.activities.count("delivery")
 	if s.courier: info="有在途包裹，可以查看运单或退回剩余包裹。"
-	elif pilot(): info="外快每天选一份，17 点刷新线路。"
+	elif pilot(): info+=" 当天不能换其他外快。"
 	if run.scene_index() in [2,5]: info+=" 连送和专送已含补贴。"
 	txt(info,x+4,top+525,22,BLUE,0,w-8)
 	duo("close","离开站点","waybill" if s.courier else "sidejob","查看在途订单" if s.courier else "比较其他外快",top+566)
@@ -122,7 +122,7 @@ func waybill_panel():
 	if not d.tip: prompt="旧单按原约定在末站结清，全程不额外耗时。"
 	txt(prompt,x+6,top+358,23,INK,0,w-12)
 	var note="每站签收后立即到账。退单心情 -2，超时 -5，已收款保留。"
-	if before and pilot(): note=run.commit_warning() if run.commit_warning() else "占用今天的外快机会。退单心情 -2，超时 -5，已收款保留。"
+	if before and pilot(): note=run.commit_warning() if run.commit_warning() else "今日只能接配送，最多三趟。退单心情 -2，超时 -5，已收款保留。"
 	if near: note="签收要 %d 分钟，客人等到 %s。"%[d.sign,clock_at(d.end)]
 	if add: note="截止时间不变，接下后预计还剩 %d 分钟余量。赶时间可以只送原单。"%(left-add.total) if left>=add.total else "绕路会耽误原单，建议正常签收。"
 	txt(note,x+6,top+405,22,RED if (before and pilot() and run.commit_warning()) or (add and left<add.total) else BLUE,0,w-12)
@@ -152,7 +152,9 @@ func delivery_done():
 	txt("本站 ¥ %d     小费 ¥ %d     已收合计 ¥ %d"%[r.fee,r.tip,r.paid],768,top+146,22,BLUE,1)
 	if r.complete:
 		txt("累计送完 %d 单    阿棠交情 %d / 3    当前现金 ¥ %s"%[s.delivery_count,s.contacts[0],money(s.money)],768,top+205,22,INK,1)
-		primary("next","完成配送",top+255,"star")
+		if not run.street_offer(City.DELIVERY).why:
+			duo("next","结束跑单","dispatch_map","回站再接一趟",top+255)
+		else: primary("next","完成配送",top+255,"star")
 	else:
 		var target_name=City.STOPS[run.delivery_stop()][0]
 		txt("下一站   "+target_name+"      剩 %d 分钟"%(s.courier.end-run.now_minute()),768,top+205,24,INK,1)
@@ -368,12 +370,14 @@ func sidejob_panel():
 	var x=dialog_x+29
 	var w=dialog_w-58
 	var warning=run.commit_warning()
-	var info="外快每天只选一份，接单、签约或开卖会占用名额。" if pilot() else "顶班和远程单二选一。配送、夜市与咨询各有一次机会。"
+	var info="外快每天选一类。配送至多三趟，退单也算次数。" if pilot() else "店内兼职和远程单选一份。配送最多三趟，夜市和咨询各一次。"
 	if pilot() and run.gig_used(): info="已用过今天的外快机会，明天再来。"
+	if "delivery" in s.activities: info="今天已取货 %d / 3 趟。还想跑单可以回站查看。"%s.activities.count("delivery")
+	if s.activities.count("delivery")>=3: info="今天三趟已跑完，明天可再去跑单站取货。"
 	if s.courier: info="还有在途包裹，先查看运单。"
 	box(x,top,w,83,NAVY)
 	txt(info,x+22,top+25,22,LIGHT)
-	txt(warning if warning else "现金 ¥ %s     体力 %d      现在离收工还有 %d 分钟"%[money(s.money),s.energy,1320-run.now_minute()],x+22,top+57,21,PEACH if warning else CYAN,0,w-42)
+	txt(warning if warning else "现金 ¥ %s     体力 %d      现在离收工还有 %d 分钟"%[money(s.money),s.energy,1440-run.now_minute()],x+22,top+57,21,PEACH if warning else CYAN,0,w-42)
 	for i in 3:
 		var stop=[City.DELIVERY,City.MARKET,City.CAFE][i]
 		var f=run.street_offer(stop)
@@ -387,11 +391,22 @@ func sidejob_panel():
 			action_id="waybill"
 			color=SEAFOAM
 		else: label+="    ·    路上 %d 分钟"%f.trip
-		row(action_id,label,status,top+103+94*i,["bolt","coin","cup"][i],color)
-	action_row("freelance",top+385,"case")
+		row(action_id,label,status,top+96+90*i,["bolt","coin","cup"][i],color)
+	action_row("freelance",top+366,"case")
 	var a=run.activity("consult")
 	var why=run.unavailable(a)
-	row("act_consult",a.name,why if why else "4 小时   现金 +%d   体力 -37   口碑 +3"%a.cash,top+479,"chart",LIGHT,why!="")
+	row("act_consult",a.name,why if why else "4 小时   现金 +%d   体力 -37   口碑 +3"%a.cash,top+456,"chart",LIGHT,why!="")
+	for j in 2:
+		var place=City.DINER if not j else City.BAR
+		var label=City.STOPS[place][0]
+		var trip=City.quote(s,place).walk
+		var duration=90 if not j else 120
+		var unavailable=""
+		if s.side or s.courier or (pilot() and run.gig_used()): unavailable="已接外快"
+		elif run.now_minute()+trip+duration>(1320 if not j else 1440): unavailable="来不及开工"
+		var pay="¥15~35" if not j else "¥20~50"
+		var detail=unavailable if unavailable else "%d 分  "%duration+pay
+		button("food_job" if not j else "bar_job",label+"  ·  "+detail,x+480*j,top+550,464,58,PAPER,"cup",not unavailable.is_empty())
 	if s.contract and s.contract.due<=s.day:
-		button("act_finish","到期委托    /    "+s.contract.title,x,top+592,w,61,GOLD,"flag")
-	else: duo("today","查看今日邀约","bank","查账与周转",top+592)
+		button("act_finish","到期委托    /    "+s.contract.title,x,top+620,w,61,GOLD,"flag")
+	else: duo("today","查看今日邀约","bank","查账与周转",top+620)

@@ -199,6 +199,11 @@ func hud():
 	var risk=run.pressure()
 	box(1154,150,275,53,[GREEN,Color("aa611d"),RED,Color("94214d")][risk.level])
 	txt(risk.label,1291,176,22,LIGHT,1,255)
+	if not s.courier and s.zone!="store":
+		var rent_hover=hit("housing",1154,212,275,43)
+		box(1154,212,275,43,GOLD if rent_hover else NAVY,rent_hover)
+		icon("home",1182,234,1.8)
+		txt(run.home_label()+"   >",1308,234,20,INK if rent_hover else LIGHT,1,208)
 	if preview:
 		slab(22,217,183,39,NAVY,3)
 		txt("体验中 · 不存档",114,236,20,GOLD,1)
@@ -279,9 +284,9 @@ func money(n):
 
 func toast_draw():
 	if reward_time>0 and panel=="":
-		box(1125,218,304,55,NAVY,true)
-		icon("star",1156,245,2)
-		txt("成长奖励   能力点 +%d"%reward_amount,1191,245,22,GOLD)
+		box(1125,269,304,55,NAVY,true)
+		icon("star",1156,296,2)
+		txt("成长奖励   能力点 +%d"%reward_amount,1191,296,22,GOLD)
 	if toast_time>0 and panel=="":
 		var w=clampf(FONT.get_string_size(toast,HORIZONTAL_ALIGNMENT_LEFT,-1,24).x+64,300,680)
 		var y=279 if s.zone=="office" else 153

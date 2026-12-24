@@ -1,5 +1,6 @@
-extends "res://scripts/fishing_ui.gd"
+extends "res://scripts/activities_ui.gd"
 
+const Neighborhood=preload("res://scripts/neighborhood.gd")
 var save_path = "user://office_days.save"
 var testing=false
 var bgm=AudioStreamPlayer.new()
@@ -43,6 +44,8 @@ func _ready():
 		var path="res://assets/"+key+".wav"
 		if ResourceLoader.exists(path): tunes[key]=load(path)
 	tunes.merge(preload("res://scripts/store_audio.gd").effects())
+	for key in ["clack","wood","drop","dish","paper"]:
+		tunes[key]=load("res://assets/neighborhood/"+key+".wav")
 	if tunes.has("coast"):
 		bgm.stream=tunes.coast
 		bgm.stream.loop_mode=AudioStreamWAV.LOOP_FORWARD
@@ -94,7 +97,7 @@ func restore():
 		locked=true
 		var data=read_file(path)
 		if not data: continue
-		if not data.state.get("version",0) is int or data.state.get("version",0)>7: return
+		if not data.state.get("version",0) is int or data.state.get("version",0)>8: return
 		if not run.load_state(data.state): continue
 		locked=false
 		from_backup=path!=save_path
@@ -129,6 +132,9 @@ func persist():
 	dirty=not saved_ok
 
 func show_panel(id:String):
+	speech_time=0.0
+	if s.get("outside",false) and id not in ["sleep","bank","finance","savings","nights","payment","fund","freedom","month"]: s.outside=false
+	brush=false
 	if id=="market" and price not in Market.prices(s): price=Market.prices(s)[1]
 	if id in ["title","pilot_start","morning","creator"]: guided_offer=""
 	run.sync_staff()
@@ -142,6 +148,13 @@ func show_panel(id:String):
 	if id!="": toast_time=0
 	queue_redraw()
 func required_panel():
+	if s.venue_game:
+		host=s.venue_game.host
+		show_panel("play_room")
+		return
+	if s.outside and not s.result and not s.unread and s.pending<0 and City.at_place(s,City.GARDEN):
+		show_panel("sleep")
+		return
 	if s.stall:
 		price=s.stall.price
 		restock=false
@@ -165,7 +178,7 @@ func required_panel():
 	elif s.result!="": show_panel("ending")
 	elif s.unread: show_panel("month")
 	elif s.pending>=0: show_panel("event")
-	elif s.hour>=22: show_panel("sleep")
+	elif s.hour>=24: show_panel("sleep")
 	else: show_panel("")
 func notify_user(msg):
 	toast=msg
@@ -290,6 +303,9 @@ func enter_place(i):
 					walk_to(0)
 					notify_user("汇报前先打卡，打卡后可按 O 查看邀约")
 				return
+		if stop>=City.GARDEN:
+			Neighborhood.enter(self,stop-City.GARDEN)
+			return
 		if pilot() and stop>=City.STORE:
 			if stop==City.CLINIC:
 				if City.at_place(s,stop): show_panel("clinic")
@@ -390,13 +406,14 @@ func preview_rent():
 	run=Career.new(44)
 	run.join_company(0,"dev")
 	s=run.s
-	s.merge({"day":4,"hour":16,"speed":0,"money":420,"energy":52,"debt":4400,
+	s.merge({"day":4,"hour":16,"speed":0,"money":670,"energy":52,"debt":4400,
 		"paid":true,"done":run.target(),"attended":true,"clocked":true,"trial":false,
 		"prepaid":600,"billed_day":3,"wages":2,"base_pay":1460,"perf_pay":240,
 		"zone":"harbor","pos":City.position(City.MARKET),"badges":["trial"]},true)
+	s.old_rent_end=7
 	s.period.merge({"living":150,"principal":600,"paid":750},true)
 	s.journal.clear()
-	run.log_item("房租挑战 · 今晚要付 1,050 元，手头只有 420 元")
+	run.log_item("旧约房租挑战 · 今晚要付 1,050 元，手头只有 670 元")
 	last_points=s.points
 	reward_time=0
 	show_panel("today")
@@ -433,13 +450,14 @@ func preview_office():
 	run=Career.new(44)
 	run.join_company(0,"dev")
 	s=run.s
-	s.merge({"day":3,"hour":9,"speed":1,"money":420,"opening":1120,"energy":85,"debt":4400,
+	s.merge({"day":3,"hour":9,"speed":1,"money":600,"opening":1300,"energy":85,"debt":4400,
 		"clocked":true,"trial":false,"prepaid":600,"billed_day":2,"wages":2,"base_pay":1460,
 		"perf_pay":240,"zone":"office","pos":Vector2(727,625),"badges":["trial"],"skill":4,"xp":41},true)
+	s.old_rent_end=7
 	s.period.merge({"living":100,"principal":600,"paid":700},true)
 	s.office.bonds[0]=[2,1,1]
 	s.journal.clear()
-	run.log_item("明晚交租 · 还差 680 元，办公室有急单")
+	run.log_item("旧租约明晚交租 · 还差 500 元，办公室有急单")
 	last_points=s.points
 	reward_time=0
 	show_panel("brief")
@@ -507,7 +525,7 @@ func front_action(id:String) -> bool:
 			existing=true
 			persist()
 			play("bonus")
-			show_panel("welcome")
+			Neighborhood.intro(self)
 		_: return false
 	return true
 
@@ -678,7 +696,7 @@ func handle_app(id:String) -> bool:
 			if s.unread:
 				s.unread=false
 				persist()
-				required_panel()
+				if preview or s.result or s.pending>=0 or not Neighborhood.morning(self): required_panel()
 			else: show_panel("bank")
 		_: return false
 	return true
@@ -822,6 +840,9 @@ func life_click(id:String) -> bool:
 		"map": open_map()
 		"harbor": open_map(City.MARKET)
 		"cafe_route": open_map(City.CAFE)
+		"food_job": open_map(City.DINER)
+		"bar_job": open_map(City.BAR)
+		"garden_route": open_map(City.GARDEN)
 		"station": walk_to_station()
 		"east","west": next_street(1 if id=="east" else -1)
 		"walk_route": travel()
@@ -904,7 +925,7 @@ func open_pilot():
 			var value=read_file(path)
 			if not value: continue
 			var schema=value.state.get("version",0)
-			if not schema is int or schema>7: break
+			if not schema is int or schema>8: break
 			var info=value.state.get("pilot",{})
 			if not info is Dictionary or not info.get("revision",0) is int: continue
 			if info.get("revision",0)>1: break
@@ -927,7 +948,7 @@ func start_pilot(fresh:bool):
 	started=true
 	preview=false
 	stock=12
-	price=18
+	price=15
 	last_points=s.points
 	reward_time=0
 	saved_ok=true
@@ -935,7 +956,7 @@ func start_pilot(fresh:bool):
 	dirty=false
 	persist()
 	required_panel()
-	if fresh: show_panel("agenda")
+	if fresh: Neighborhood.intro(self)
 
 func leave_pilot():
 	if not pilot_old: return
@@ -1022,7 +1043,7 @@ func pilot_action(id:String) -> bool:
 				shift_input(id)
 				return true
 			if id=="mission" and panel in ["","morning","payout","work","today"]:
-				if s.pending>=0 or s.unread or s.result or s.hour>=22: required_panel()
+				if s.pending>=0 or s.unread or s.result or s.hour>=24: required_panel()
 				else: show_panel("agenda")
 				return true
 			if id=="follow_step" and panel=="agenda":
@@ -1104,15 +1125,27 @@ func fish_music():
 		sneak.volume_db=-13 if panel=="fish" else -19
 		groove.volume_db=-60
 
-func fish_sound(player:AudioStreamPlayer,key:String,db:float,pitch:float=1.0):
+func play_sample(player:AudioStreamPlayer,key:String,db:float,pitch:float=1.0):
 	if not sound or testing: return
 	player.stream=tunes[key]
 	player.pitch_scale=pitch
 	player.volume_db=db
 	player.play()
 
+# Minigames are mutually exclusive. Foley and outcome cues use separate players.
+func foley(key:String,db:float=-10.0,pitch:float=1.0):
+	play_sample(desk_fx,key,db,pitch)
+
+func table_contact(kind:String,force:float):
+	if kind=="pocket":
+		play_sample(cue,"wood",-6,.71)
+	elif clock>=next_clack:
+		next_clack=clock+.052
+		var strength=clampf(force/1250.0,0.0,1.0)
+		play_sample(cue,"clack",-16.0+strength*10.0,1.04+strength*.19)
+
 func fish_cue(key:String):
-	fish_sound(cue,key,-5 if key=="caught" else -8)
+	play_sample(cue,key,-5 if key=="caught" else -8)
 
 func clear_streak():
 	fish_start_score=fish_round.score
@@ -1132,7 +1165,7 @@ func mix_fish(dt:float):
 	if not fish_keys and not turning:
 		next_typing-=dt
 		if next_typing<=0:
-			fish_sound(desk_fx,"keys"+str(typing_key%3),-8 if fish_round.phase=="watch" else -11)
+			play_sample(desk_fx,"keys"+str(typing_key%3),-8 if fish_round.phase=="watch" else -11)
 			next_typing=[1.15,.76,1.48,.93][typing_key%4]
 			typing_key+=1
 
@@ -1268,20 +1301,20 @@ func update_fish(dt:float):
 				elif old_phase=="watch":
 					fish_cue("safe")
 				elif fish_round.phase=="suspect":
-					fish_sound(desk_fx,"rustle",-12)
+					play_sample(desk_fx,"rustle",-12)
 					next_typing=.5
 			"turn":
 				desk_fx.stop()
-				fish_sound(cue,"turn",-8,1.45 if fish_round.kind=="snap" else 1.0)
+				play_sample(cue,"turn",-8,1.45 if fish_round.kind=="snap" else 1.0)
 			"watch":
 				fish_cue("cover" if fish_gain_time>0 else "proud")
 	if fish_keys:
 		var tier=Fish.tier(fish_round)
 		if tier>before:
 			fish_flash=.95
-			fish_sound(reward_fx,"combo" if tier==1 else "combo"+str(tier),-7)
+			play_sample(reward_fx,"combo" if tier==1 else "combo"+str(tier),-7)
 		elif floori(fish_round.chain+Fish.EPS)>old_second:
-			fish_sound(reward_fx,"point",-13,1.0+tier*.12)
+			play_sample(reward_fx,"point",-13,1.0+tier*.12)
 	if not fish_trial and shift_save>=4.0:
 		shift_save=0.0
 		persist()
@@ -1369,6 +1402,7 @@ func retail_action(id:String) -> bool:
 	return false
 
 func activate(id:String):
+	if Neighborhood.activate(self,id): return
 	if s.pending>=0 and panel in ["receipt","payout","feedback","market_done","fish_end"] and id in ["today","mission","next","close"]:
 		required_panel()
 		return
@@ -1464,6 +1498,7 @@ func activate(id:String):
 			notify_user("进度已保存" if saved_ok else "存档失败，请检查可用空间")
 
 func _input(event):
+	if not s.is_empty() and Neighborhood.input(self,event): return
 	if panel.begins_with("fish") and fish_input(event): return
 	if event is InputEventMouseMotion:
 		pointer=event.position
@@ -1555,7 +1590,7 @@ func _input(event):
 				KEY_H: activate("help")
 				KEY_N: activate("sleep")
 				_:
-					if k>=KEY_1 and k<=KEY_4: walk_to(k-KEY_1)
+					if k>=KEY_1 and k<=KEY_5: walk_to(k-KEY_1)
 		elif not hits.is_empty():
 			pointer=Vector2(-100,-100)
 			if k in [KEY_TAB,KEY_RIGHT,KEY_DOWN,KEY_LEFT,KEY_UP]:
@@ -1574,6 +1609,7 @@ func _input(event):
 				if index<hits.size(): activate(hits[index][0])
 
 func _process(delta):
+	Neighborhood.process(self,delta)
 	clock+=delta
 	toast_time=maxf(0,toast_time-delta)
 	fade=maxf(0,fade-delta)
@@ -1601,7 +1637,7 @@ func _process(delta):
 		if run.expire_delivery():
 			persist()
 			notify_user(run.note)
-		if s.hour>=22:
+		if s.hour>=24:
 			arrived=-1
 			required_panel()
 			persist()
@@ -1622,6 +1658,7 @@ func _process(delta):
 
 func _draw():
 	hits.clear()
+	if neighborhood_draw(): return
 	if panel.begins_with("fish"):
 		draw_fish()
 		return

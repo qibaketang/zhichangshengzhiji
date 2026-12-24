@@ -40,11 +40,11 @@ func finish(r,key,price=18,stock=12):
 func clock_and_save():
 	var r=fresh()
 	var s=r.s
-	check(s.money==720 and s.debt==22000 and r.salary()==3650 and r.target()==3,"starting plan")
+	check(s.money==286 and s.debt==22000 and r.salary()==3650 and r.target()==3,"starting plan")
 	check(not r.join_company(1,"dev") and not r.join_company(2,"finance"),"employer isolation")
 	check(not Standard.new().load_state(s) and not Yunfan.new().load_state(Standard.new().s),"save isolation")
-	check(r.schedule()[3].left==-1130 and r.schedule()[1].left==120,"food is not billed twice")
-	r.advance(45)
+	check(r.schedule()[3].left==-574 and r.schedule()[1].left==-170,"food is not billed twice")
+	r.advance(90)
 	check(s.hour==9 and r.hunger()==56,"clock")
 	office(r)
 	check(r.begin_shift("regular"),"regular")
@@ -63,7 +63,7 @@ func clock_and_save():
 	for j in range(1,active.order.size()): check(saved.hit_piece(active.order[j]),"continue same order")
 	check(active.good==2 and not saved.s.attended,"early finish available")
 	saved.commit_shift()
-	check(saved.s.hour==12 and saved.s.done==1 and saved.accrued()==730 and s.hour==9,"early finish consumes full shift")
+	check(saved.s.hour==11 and saved.s.done==1 and saved.accrued()==730 and s.hour==9,"early finish consumes full shift")
 	saved.commit_shift()
 	check(saved.accrued()==730 and saved.s.done==1,"one payout only")
 	var legacy=s.duplicate(true)
@@ -80,10 +80,10 @@ func clock_and_save():
 	r.abandon_shift()
 	check(r.s.hour==8 and not r.s.pilot.shift and not r.receipt,"abandon returns without rewards")
 	r=fresh()
-	r.advance(629.99)
-	check(r.s.hour==21,"day edge")
+	r.advance(1439.99)
+	check(r.s.hour==23,"day edge")
 	r.advance(0.02)
-	check(r.s.hour==22,"630 seconds")
+	check(r.s.hour==24,"1440 seconds")
 
 func buy_meal(r,stop:int,item:int) -> bool:
 	if not r.enter_store(stop): return false
@@ -112,26 +112,26 @@ func office_meal(r,item:int) -> bool:
 func decisions():
 	var r=fresh()
 	office(r)
-	check(r.bid("solo").cash==620 and r.bid("pair").cash==310,"urgent pay")
+	check(r.bid("solo").cash==168 and r.bid("pair").cash==84,"urgent pay")
 	check(r.accept_request("pair"),"accept")
 	finish(r,"quiz")
-	check(r.decide("1",1) and r.s.money==1030 and not r.s.paid,"support only progresses project")
+	check(r.decide("1",1) and r.s.money==370 and not r.s.paid,"support only progresses project")
 	finish(r,"regular")
-	check(r.s.paid and r.gross()==780 and r.salary_limit()==195,"daily pay")
-	check(r.draw_salary() and not r.borrow() and r.accrued()==585,"advance lock")
+	check(r.s.paid and r.gross()==780 and r.salary_limit()==156,"daily pay")
+	check(r.draw_salary() and not r.borrow() and r.accrued()==624,"advance lock")
 	r.s.hour=17
 	var before_meal=r.s.money
 	check(not r.eat(1) and office_meal(r,1),"lunch requires walking to shop")
 	finish(r,"late")
-	check(r.s.money==before_meal-22+125+24,"overtime and bonus")
+	check(r.s.money==before_meal-22+58+8,"overtime and bonus")
 	r=fresh()
 	r.s.base_pay=3000
-	check(r.salary_limit()==450 and r.borrow() and not r.draw_salary() and not r.borrow(),"bridge lock")
+	check(r.salary_limit()==260 and r.borrow() and not r.draw_salary() and not r.borrow(),"bridge lock")
 	check(r.s.period.bridge==480,"maturity")
 	r=fresh()
 	check(not r.eat(1) and not r.eat(0) and not r.eat(4),"no purchases at apartment door")
 	City.doorstep(r.s,City.STORE)
-	check(buy_meal(r,City.STORE,0) and r.s.money==712 and r.s.pilot.food_cost==8,"meal location and spending")
+	check(buy_meal(r,City.STORE,0) and r.s.money==278 and r.s.pilot.food_cost==8,"meal location and spending")
 	r.s.money=0
 	r.s.pilot.base=0
 	check(buy_meal(r,City.STORE,3) and not buy_meal(r,City.STORE,3),"emergency meal")
@@ -146,7 +146,7 @@ func decisions():
 	check(r.buy_bike() and not r.buy_bike() and r.s.money==520,"bike")
 	check(City.quote(r.s,City.MARKET).walk==ceili(before.walk/2.0),"transport")
 	r=fresh()
-	check(r.life_action("contract") and r.s.money==800 and r.s.contract.advance==80,"contract")
+	check(r.life_action("contract") and r.s.money==366 and r.s.contract.advance==80,"contract")
 	check(not r.life_action("rush") and not r.begin_shift("side"),"one gig")
 	r.settle()
 	office(r)
@@ -165,29 +165,29 @@ func decisions():
 	check(not r.begin_shift("side"),"no remote cafe")
 	City.doorstep(r.s,City.CAFE)
 	finish(r,"side")
-	check(r.s.money==841 and not r.begin_shift("rush"),"cafe")
+	check(r.s.money==354 and not r.begin_shift("rush"),"cafe")
 	r=fresh()
 	check(not r.begin_shift("trade",-1,12,18),"no remote stall")
 	City.doorstep(r.s,City.MARKET)
-	check(r.wait_for_market() and r.open_stall(12,18),"open market")
-	check(r.s.money==576,"cost up front")
+	check(r.wait_for_market() and r.open_stall(12,15),"open market")
+	check(r.s.money==142,"cost up front")
 	while r.s.stall:
 		if r.s.stall.stock==0 or r.hunger()==0: r.close_stall()
-		else: check(r.sell_hour(18,0),"sell one hour")
-	check(r.s.sales==1 and r.s.money<=792 and not r.open_stall(12,18),"market")
+		else: check(r.sell_hour(15,0),"sell one hour")
+	check(r.s.sales==1 and r.s.money<=322 and not r.open_stall(12,15),"market")
 	r=fresh()
 	City.doorstep(r.s,City.DELIVERY)
 	var d=r.dispatch("express")
-	check(r.take_delivery("express") and r.s.money==720 and not r.deliver(),"no direct delivery payout")
+	check(r.take_delivery("express") and r.s.money==286 and not r.deliver(),"no direct delivery payout")
 	City.doorstep(r.s,d.stops[0])
-	check(r.deliver() and r.delivery_stop()==d.stops[1] and r.s.money==720+d.fees[0],"first customer paid")
+	check(r.deliver() and r.delivery_stop()==d.stops[1] and r.s.money==286+d.fees[0],"first customer paid")
 	var copy=Yunfan.new()
 	check(copy.load_state(r.s),"delivery save")
 	City.doorstep(copy.s,d.stops[1])
-	check(copy.deliver() and copy.s.money==720+d.pay and not copy.deliver(),"last customer")
+	check(copy.deliver() and copy.s.money==286+d.pay and not copy.deliver(),"last customer")
 	r.s.hour=12
 	City.doorstep(r.s,d.stops[1])
-	check(not r.deliver() and not r.s.courier and r.s.money==720+d.fees[0],"late courier keeps first payment")
+	check(not r.deliver() and not r.s.courier and r.s.money==286+d.fees[0],"late courier keeps first payment")
 
 func week(seed_value:int,route:int):
 	var r=fresh(seed_value)
@@ -203,7 +203,8 @@ func week(seed_value:int,route:int):
 			if route==1 and day==1: finish(r,"team")
 			if route>0:
 				if r.hunger()<44 and (s.money>=8 or "food3" not in s.activities): office_meal(r,1 if s.money>=22 else (0 if s.money>=8 else 3))
-				if day==3: r.draw_salary()
+				if day==2 and route==2: check(r.borrow(),"choose bridge instead of advance")
+				if day==3 and route==1: check(r.draw_salary(),"draw earned salary")
 				if route==2 and day==3: r.decide("news",1)
 				if s.energy<35: r.perform("break")
 				if s.pending>=0: r.respond(1 if r.event()[3][1]+r.s.money>=0 else 0)
@@ -217,7 +218,7 @@ func week(seed_value:int,route:int):
 		r.settle()
 		if s.result=="broke":
 			if seed_value==8: print("ROUTE ",route," D",s.day," bankrupt, due ",r.overdue())
-			check(route==0 and s.day==6,"passive route fails on D6 only")
+			check(route==0 and s.day==4,"passive route fails at the end of D4")
 			return
 		check(s.day==day+1 and not s.dismissed,"day %d seed %d route %d pending %d rep %d"%( [day,seed_value,route,s.pending,s.rep] ))
 		if day==4:
@@ -226,7 +227,7 @@ func week(seed_value:int,route:int):
 			if route==1: check(r.overdue()==0,"project and gigs cover rent")
 	check(route!=0,"no waiting out rent")
 	check(s.unread and s.closed==1 and not r.overdue(),"first payday resolves")
-	check(s.debt==21000 and not r.can_batch(),"still in debt after one month")
+	check(s.debt==21250 and not r.can_batch(),"still in debt after one month")
 	if seed_value==8: print("ROUTE ",route," D7 cash ",s.money," debt ",s.debt," shifts ",actions)
 
 func goals_and_needs():
@@ -252,13 +253,13 @@ func goals_and_needs():
 	check(r.morale_bonus()==4,"inspired")
 	r.s.event_today=true
 	finish(r,"regular")
-	check(r.receipt.morale==4 and r.receipt.food==-20 and r.s.done==1,"work settles status and delivery")
+	check(r.receipt.morale==4 and r.receipt.food==-14 and r.s.done==1,"work settles status and delivery")
 	r=fresh()
 	City.doorstep(r.s,City.MARKET)
-	check(not r.begin_shift("trade",-1,12,18) and not r.open_stall(12,18),"before opening")
-	check(r.s.hour==8 and r.s.money==720 and not r.gig_used(),"cancel before opening without time jump")
-	check(r.wait_for_market() and r.open_stall(12,18) and r.close_stall(),"return unopened goods")
-	check(r.s.hour==17 and r.s.money==720 and r.s.expense==0 and r.s.income==0 and not r.gig_used(),"waiting separate from expense")
+	check(not r.begin_shift("trade",-1,12,18) and not r.open_stall(12,15),"before opening")
+	check(r.s.hour==8 and r.s.money==286 and not r.gig_used(),"cancel before opening without time jump")
+	check(r.wait_for_market() and r.open_stall(12,15) and r.close_stall(),"return unopened goods")
+	check(r.s.hour==17 and r.s.money==286 and r.s.expense==0 and r.s.income==0 and not r.gig_used(),"waiting separate from expense")
 	r=fresh()
 	office(r)
 	r.s.event_today=true
@@ -282,7 +283,7 @@ func local_services():
 		r.s.prepaid=600
 		r.s.period.rent=1250
 		r.s.base_pay=3070
-		check(r.next_step().id=="finance" and r.next_step().title.contains("399"),"cash gap outranks food reminder")
+		check(r.next_step().id=="finance" and r.next_step().title.contains("227"),"cash gap outranks food reminder")
 		City.arrive_station(r.s,i)
 		check(not r.eat(3) and r.s.money==1 and r.hunger()==0,"no aid at bus pole")
 		var destination=City.nearest_store(r.s)
@@ -315,6 +316,8 @@ func integration():
 	var baseline=game.s.duplicate(true)
 	game.activate("pilot")
 	game.activate("pilot_quick")
+	game.activate("skip_inner")
+	game.activate("close")
 	game.at_stop(2)
 	game.enter_place(0)
 	game.activate("punch")

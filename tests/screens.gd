@@ -127,6 +127,7 @@ func start():
 	game.activate("auto")
 	await shot("creator")
 	game.activate("depart")
+	game.activate("skip_inner")
 	await shot("welcome")
 	game.activate("close")
 	await shot("lane")

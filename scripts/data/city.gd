@@ -7,7 +7,8 @@ const TOP=[-142,-198,-106,-108]
 const FEET=[691,658,668,675]
 const MARGIN=62
 const BUS_POLE=[1680,1150,1550,1540]
-const PER_MINUTE=100.0
+const PER_MINUTE=140.0
+const MIDNIGHT=1440
 const HOME=0
 const CAFE=1
 const FIRM=2
@@ -18,10 +19,15 @@ const BOOKS=8
 const STORE=9
 const SUPERMARKET=11
 const CLINIC=12
+const GARDEN=13
+const CLUB=14
+const BAR=15
+const DINER=16
+const TICKET=17
 const SHOPS=[STORE,STORE+1,SUPERMARKET]
 # title, icon, district, door x, clickable left & right edges, location tip
 const STOPS=[
-	["我的公寓","home",0,540,115,925,"休息、做饭、进修"],
+	["梧桐公寓","home",0,540,115,925,"休息、进修、按月租房或买房"],
 	["海风咖啡馆","cup",0,2815,2200,3000,"喝咖啡、吃甜点、顶班"],
 	["云帆科技","chart",1,447,62,786,"技术研发 · 专业成长快"],
 	["星火创意","star",1,1728,1370,2080,"研发、设计 · 工作消耗低"],
@@ -33,11 +39,16 @@ const STOPS=[
 	["梧桐便利店","cup",0,1130,966,1294,"烘焙、热餐、冷饮、零食、日用"],
 	["云帆便利店","cup",1,892,774,1034,"写字楼旁，午休买饭、备咖啡"],
 	["海湾超市","case",3,1060,785,1335,"生鲜专区、更多品种，日常售价更低"],
-	["社区门诊","heart",2,2090,1926,2254,"看诊恢复健康，每天一次"]]
-const LOCAL=[[0,1],[2,3,4],[5,6],[7,8]]
+	["社区门诊","heart",2,2090,1926,2254,"看诊恢复健康，每天一次"],
+	["听潮公园","heart",2,1060,844,1276,"捡废品、散步、露宿 · 全天开放"],
+	["方角棋牌室","star",0,2010,1840,2180,"打牌、五子棋、桌球、老虎机 · 10 点开门"],
+	["蓝鲸酒吧","cup",3,1950,1730,2170,"调饮兼职，17 点开门 · 午夜打烊"],
+	["罗记饭店","cup",1,2390,2220,2560,"吃碗热面或在后厨帮工 · 营业到 22 点"],
+	["好运彩票店","coin",0,1432,1310,1554,"刮开即兑 · 8 至 22 点营业"]]
+const LOCAL=[[0,1,CLUB,TICKET],[2,3,4,DINER],[5,6,GARDEN],[7,8,BAR]]
 
 # Preserve the original keys for buildings, deliveries and older saves.
-const PILOT_LOCAL=[[HOME,CAFE,STORE],[FIRM,FIRM+1,FIRM+2,STORE+1],[COURT,DELIVERY,CLINIC],[MARKET,BOOKS,SUPERMARKET]]
+const PILOT_LOCAL=[[HOME,CAFE,STORE,CLUB,TICKET],[FIRM,FIRM+1,FIRM+2,STORE+1,DINER],[COURT,DELIVERY,CLINIC,GARDEN],[MARKET,BOOKS,SUPERMARKET,BAR]]
 
 static func locations(s:Dictionary,i:int) -> Array:
 	return PILOT_LOCAL[i] if s.has("pilot") else LOCAL[i]
@@ -96,7 +107,7 @@ static func nearest_store(s:Dictionary) -> int:
 
 static func walk_quote(s:Dictionary,d:float,near:bool) -> Dictionary:
 	var walk=0 if near else ceili(d/PER_MINUTE/(2 if biking(s) else 1))
-	return {"walk":walk,"near":near,"walk_ok":s.hour*60+int(s.minute)+walk<1320}
+	return {"walk":walk,"near":near,"walk_ok":s.hour*60+int(s.minute)+walk<MIDNIGHT}
 
 static func quote(s:Dictionary,stop:int) -> Dictionary:
 	var d=distance(s,stop)

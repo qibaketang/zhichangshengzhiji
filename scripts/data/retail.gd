@@ -86,7 +86,7 @@ static func remove_one(lines:Dictionary,id:int):
 	else: lines[id]-=1
 
 static func available(s:Dictionary) -> bool:
-	return s.hour<22 and not s.result and not s.unread and s.pending<0 and not s.pilot.shift
+	return s.hour<24 and not s.result and not s.unread and s.pending<0 and not s.pilot.shift
 
 static func pick(s:Dictionary,id:int) -> bool:
 	if s.zone!="store" or not available(s) or id not in goods(s,Room.nearby(s)): return false
@@ -123,7 +123,7 @@ static func use_reason(game,id:int) -> String:
 	if not s.retail.bag.has(id): return "背包里没有这件商品"
 	if not available(s): return "请先完成当前事务"
 	var a=ITEMS[id]
-	if game.now_minute()+a[6]>1320: return "今天来不及使用了"
+	if game.now_minute()+a[6]>City.MIDNIGHT: return "今天来不及使用了"
 	if a[2]>=18 and game.hunger()>=90: return "已经吃饱了"
 	if not ((a[2] and game.hunger()<100) or (a[3] and s.energy<100) or (a[4] and s.mood<100) or (a[5] and s.pilot.health<100)): return "状态已满"
 	return ""

@@ -26,7 +26,7 @@ func life_panel():
 			txt(receipt_line,768,top+99,22,BLUE,1,675)
 			txt("余额 ¥ %s    体力 %d    心情 %d    现在 %s"%[money(s.money),s.energy,s.mood,run.time_label()],768,top+159,23,INK,1)
 			if s.pending>=0: primary("next","看看发生了什么",top+212,"flag")
-			elif s.hour>=22: primary("next","结束今天",top+212,"moon")
+			elif s.hour>=24: primary("next","结束今天",top+212,"moon")
 			else: duo("next","继续活动","today","看看其他机会",top+212)
 
 func activity_stats(a:Dictionary) -> String:
@@ -50,7 +50,7 @@ func show_offer(id:String,y:int,ico:String):
 	row("act_"+id,title,sub,y,ico,Color("c9efda") if id=="finish" else LIGHT,why!="")
 
 func today_panel():
-	var title="房租挑战   /   今晚应付 1,050 元" if rent_demo and s.day==4 else "今日机会    /    "+run.city_name()
+	var title="旧约房租挑战   /   今晚应付 1,050 元" if rent_demo and s.day==4 else "今日机会    /    "+run.city_name()
 	dialog(title+"    ·    "+run.time_label(),"flag",756,926)
 	var x=dialog_x+28
 	var w=dialog_w-56
@@ -59,8 +59,8 @@ func today_panel():
 	txt(risk.label,x+23,top+28,26,GOLD if risk.level else CYAN)
 	txt("现金 ¥ %s   ·   待发 ¥ %s"%[money(s.money),money(run.accrued())],x+23,top+64,22,LIGHT)
 	button("bank","查账周转",x+w-205,top+17,187,55,GOLD,"coin")
-	txt("限时邀约    /    "+("外快已接" if run.gig_used() else "外快 0 / 1") if pilot() else "限时邀约",x+4,top+126,24,INK)
-	txt("体力 %d    心情 %d    ·    每天 22:00 收工"%[s.energy,s.mood],x+w-3,top+126,21,BLUE,2)
+	txt("限时邀约    /    "+("配送 %d / 3 趟"%s.activities.count("delivery") if "delivery" in s.activities else ("外快已接" if run.gig_used() else "今日外快未选")) if pilot() else "限时邀约",x+4,top+126,24,INK)
+	txt("体力 %d    心情 %d    ·    午夜休息"%[s.energy,s.mood],x+w-3,top+126,21,BLUE,2)
 	var offers=run.opportunities()
 	for i in 3: show_offer(offers[i],top+155+i*93,["bolt","case","heart"][i])
 	for i in 3:
@@ -154,8 +154,9 @@ func bank_panel():
 	txt("现金 ¥ "+money(s.money),x,top+16,27)
 	txt("本金 ¥ "+money(s.debt),768,top+16,25,RED,1)
 	txt(risk.label,r,top+16,23,RED if risk.level else GREEN,2)
-	var hint="2、6 日还本    4 日交租    7 日发薪，付月息 2%    逾期本金罚息 5%"
+	var hint=run.home_label()+"    2、4、6 日还本    7 日发薪，月息 2%    逾期罚息 5%"
 	if s.legacy_cycle: hint="旧档过渡月，7 日一次性结算。下月开始分日扣款。"
+	elif run.old_rent(): hint="旧租约按第 4 日付租，2、6 日还本，7 日发薪。下月改按晚付租。"
 	elif run.overdue(): hint="逾期款已从预测余额扣除，最迟在第 %d 天睡前补齐。"%s.deadline_cash
 	elif s.office.bond: hint="急单保证金 %d 元已付，现金预测不含返款。"%s.office.bond
 	elif run.escrow(): hint="大单垫款 %d 元已付，预测不含返款。交付成功后会更新。"%run.escrow()
@@ -177,7 +178,7 @@ func bank_panel():
 	var actions=[["repay200","还 200",mini(s.money,run.repayable())<200],
 		["repay"+str(amount),"补缴逾期" if run.overdue() else "尽额还款",amount==0 or not s.money],["finance","预支与短借",false],
 		["savings","储蓄 ¥ "+money(s.deposit),false],["fund","基金 ¥ "+money(s.fund),false],["ledger","收支流水",false],
-		["nights","每晚明细",not s.history],["month","上期月报",not s.last],["today","今日机会",s.hour>=22]]
+		["nights","每晚明细",not s.history],["month","上期月报",not s.last],["today","今日机会",s.hour>=24]]
 	for i in actions.size():
 		var a=actions[i]
 		button(a[0],a[1],x+i%3*297,top+469+int(i/3.0)*69,282,54,GOLD if i in [2,8] else LIGHT,"",a[2])
@@ -197,7 +198,7 @@ func finance_panel():
 	dialog("临时周转    /    每月二选一" if pilot() else "临时周转    /    每月各一次","coin",518,779)
 	var cap=run.salary_limit()
 	txt("现金 ¥ %s    已赚工资 %d 元    已预支 %d 元"%[money(s.money),run.gross(),s.period.advance],768,top+16,24,INK,1)
-	row("advance_pay","预支 %d 元"%cap if cap else "暂无可预支工资","可领已赚工资的 25%，上限 450 元，发薪时抵扣。" if pilot() else "可提前领取已赚工资的 60%，最多 3,000 元，发薪时抵扣。",top+75,"case",GOLD,not cap)
+	row("advance_pay","预支 %d 元"%cap if cap else "暂无可预支工资","可领已赚工资的 20%，上限 260 元，发薪时抵扣。" if pilot() else "可提前领取已赚工资的 60%，最多 3,000 元，发薪时抵扣。",top+75,"case",GOLD,not cap)
 	if pilot(): row("bridge","短借 400 元","立即到账，7 日还 480 元。办理后当月不能再预支。",top+171,"coin",LIGHT,run.weekday()==6 or s.period.bridge>0 or s.period.advance>0)
 	else: row("bridge","短借 800 元","立即到账，7 日自动归还 880 元。未还部分计入逾期。",top+171,"coin",LIGHT,run.weekday()==6 or s.period.bridge>0)
 	txt("7 日停止办理。点击可用选项即到账。",768,top+291,22,RED,1)
@@ -207,7 +208,7 @@ func fund_panel():
 	dialog("资产经营    /    晴湾成长基金","chart",692,822)
 	var x=dialog_x+33
 	txt("现金 ¥ "+money(s.money),x,top+14,25)
-	txt("净资产 ¥ "+money(run.reserve()+s.fund+run.escrow()+s.office.bond-run.outstanding()),x+752,top+14,25,BLUE,2)
+	txt("净资产 ¥ "+money(run.reserve()+s.fund+run.escrow()+s.office.bond-run.outstanding()+(Career.HOUSE_PRICE if s.owner else 0)),x+752,top+14,25,BLUE,2)
 	box(x,top+68,756,128,NAVY)
 	txt("持有市值  ¥ "+money(s.fund),768,top+105,31,GOLD,1)
 	txt("投入 %s 元    持仓盈亏 %+d 元    昨晚涨跌 %+d 元"%[money(s.cost_basis),s.fund-s.cost_basis,s.fund_change],768,top+159,22,LIGHT,1)

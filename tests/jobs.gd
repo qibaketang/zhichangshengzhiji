@@ -24,6 +24,8 @@ func new_run(seed_number:int,pilot:bool=true):
 		r.begin()
 		r.s.pilot.base=150
 	else: r.join_company(0,"dev")
+	# Sufficient working capital to test every stock tier, even on day one.
+	r.s.money=720
 	return r
 
 func reload_run(r):
@@ -151,21 +153,21 @@ func market_cases():
 						check(r.job_receipt.sold+r.job_receipt.stock==stock and r.job_receipt.revenue-r.job_receipt.cost==net,"real inventory and income")
 						check(not r.s.stall and not r.close_stall() and not r.open_stall(6,price),"one market per day")
 						if pilot: check(net==r.s.pilot.today_extra,"market net in ledger")
-	var r=new_run(8)
-	check(not r.wait_for_market() and not r.open_stall(6,18),"cannot trade from home")
+	var r=new_run(1)
+	check(not r.wait_for_market() and not r.open_stall(6,15),"cannot trade from home")
 	City.doorstep(r.s,City.MARKET)
-	check(not r.open_stall(6,18) and r.s.hour==8 and r.wait_for_market(),"explicit wait")
-	check(not r.open_stall(40,32) and not r.open_stall(8,18),"invalid terms")
-	check(r.open_stall(6,18) and r.close_stall() and not r.s.income and not r.s.expense and not r.gig_used(),"return unopened")
-	check(r.open_stall(6,15),"open after return")
+	check(not r.open_stall(6,15) and r.s.hour==8 and r.wait_for_market(),"explicit wait")
+	check(not r.open_stall(40,32) and not r.open_stall(8,15),"invalid terms")
+	check(r.open_stall(6,15) and r.close_stall() and not r.s.income and not r.s.expense and not r.gig_used(),"return unopened")
+	check(r.open_stall(6,14),"open after return")
 	var copy=reload_run(r)
-	check(r.sell_hour(15,1) and copy.sell_hour(15,1) and copy.s==r.s,"repeatable first sale")
+	check(r.sell_hour(14,1) and copy.sell_hour(14,1) and copy.s==r.s,"repeatable first sale")
 	var bad=r.s.duplicate(true)
 	bad.stall.cost=0
 	check(not Yunfan.new().load_state(bad),"reject changed stock invoice")
 	copy=reload_run(r)
 	check(not copy.sell_hour(15,0),"sold out must refill or stop")
-	check(copy.sell_hour(21,1,true) and copy.s.stall.cost==156 and copy.s.stall.stock+copy.s.stall.sold==12,"additional stock counted")
+	check(copy.sell_hour(17,1,true) and copy.s.stall.cost==156 and copy.s.stall.stock+copy.s.stall.sold==12,"additional stock counted")
 	check(copy.close_stall() and copy.job_receipt.history.size()==2 and copy.s.hour==19,"early close")
 	check(r.close_stall() and r.job_receipt.history.size()==1 and r.s.hour==18,"independent earlier close")
 	r=new_run(2)
@@ -180,17 +182,17 @@ func stock_meal():
 	r.s.pilot.base=67
 	r.s.energy=100
 	City.doorstep(r.s,City.MARKET)
-	check(r.market_plan(24,18).rounds==2,"estimated safe turns before waiting")
+	check(r.market_plan(24,15).rounds==2,"estimated safe turns before waiting")
 	r.wait_for_market()
-	check(r.open_stall(24,18) and not r.eat_skewer(),"no free food before sales")
-	check(r.sell_hour(18,0),"first round")
+	check(r.open_stall(24,15) and not r.eat_skewer(),"no free food before sales")
+	check(r.sell_hour(15,0),"first round")
 	var remaining=r.s.stall.stock
 	var money=r.s.money
 	var satiety=r.hunger()
 	check(r.eat_skewer() and r.hunger()==satiety+18 and r.s.stall.stock==remaining-1 and money==r.s.money,"one stock meal")
 	r=reload_run(r)
-	check(not r.eat_skewer() and r.sell_hour(18,0),"consume once only")
-	if r.s.stall.stock: r.sell_hour(18,0)
+	check(not r.eat_skewer() and r.sell_hour(15,0),"consume once only")
+	if r.s.stall.stock: r.sell_hour(15,0)
 	else: r.close_stall()
 	check(r.job_receipt.sold+r.job_receipt.stock+1==24 and r.s.money==720+r.job_receipt.revenue-288,"meal is not revenue")
 
@@ -283,7 +285,7 @@ func location_and_events():
 	r.s.day=3
 	r.s.office.bonds[0][0]=3
 	check("留任" in r.headline()[1] and r.headline()[3][1][0]=="retain","trust branch")
-	check(r.decide("news",1) and r.s.money==980 and not r.encounter_pool("regular"),"no duplicate department event")
+	check(r.decide("news",1) and r.s.money==850 and not r.encounter_pool("regular"),"no duplicate department event")
 	var regular=new_run(5)
 	regular.s.zone="office"
 	regular.s.clocked=true
@@ -309,7 +311,7 @@ func migration_cases():
 		old.activities.append("delivery")
 		old.pilot.courier={"index":1,"step":i,"end":580,"pay":122}
 		var r=Yunfan.new()
-		check(r.load_state(old) and old.has("pilot") and old.pilot.courier.step==i and r.s.version==7,"v6 migration keeps original")
+		check(r.load_state(old) and old.has("pilot") and old.pilot.courier.step==i and r.s.version==8,"v6 migration keeps original")
 		r=reload_run(r)
 		if i==0:
 			City.doorstep(r.s,5)
@@ -351,7 +353,7 @@ func disk_cases():
 	g.s.hour=17
 	g.activate("interact")
 	g.activate("stock_24")
-	g.activate("price_25")
+	g.activate("price_15")
 	g.activate("open_stall")
 	g.activate("sell_hour")
 	var stall=g.s.duplicate(true)
@@ -362,7 +364,7 @@ func disk_cases():
 	g.restore()
 	check(g.existing and g.panel=="title","load career at title")
 	g.activate("resume")
-	check(g.panel=="stall" and g.s==stall and g.price==25,"title resumes the exact round")
+	check(g.panel=="stall" and g.s==stall and g.price==15,"title resumes the exact round")
 	g.activate("wrap_up")
 	g.activate("finish_stall")
 	check(g.panel=="market_done" and g.s.money==stall.money and not g.s.stall,"no second settlement")
@@ -371,6 +373,7 @@ func disk_cases():
 	g=test_game(prefix)
 	g.activate("pilot")
 	g.activate("pilot_quick")
+	g.activate("skip_inner")
 	g.activate("close")
 	g.s.seed=11
 	City.doorstep(g.s,City.DELIVERY)
@@ -398,7 +401,7 @@ func disk_cases():
 	go(g.run,g.run.delivery_stop())
 	g.activate("interact")
 	g.activate("dropoff")
-	check(g.s.money==720+order.courier.pay and not g.s.courier,"extra and last stop charged once")
+	check(g.s.money==286+order.courier.pay and not g.s.courier,"extra and last stop charged once")
 	g.testing=true
 	g.free()
 	g=test_game(prefix)
@@ -406,7 +409,7 @@ func disk_cases():
 	check(g.s.money==stall.money and not g.s.stall and g.s.sales==1,"independent career archive")
 	g.activate("pilot")
 	g.activate("pilot_resume")
-	check(g.s.money==720+order.courier.pay and not g.s.courier and g.s.delivery_count==1,"last stop persisted")
+	check(g.s.money==286+order.courier.pay and not g.s.courier and g.s.delivery_count==1,"last stop persisted")
 	g.s.pending=10
 	g.persist()
 	g.testing=true

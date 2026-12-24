@@ -65,7 +65,7 @@ func activity(id:String) -> Dictionary:
 			key="rush"
 			var end=[16,19,19,18,22,17][idx]
 			var speed=2+idx%2
-			var pay=170+35*idx+network[0]*35
+			var pay=20*speed+2*idx+network[0]*3
 			row=[STREET_JOBS[idx],JOB_NOTES[idx],speed,end,pay,-17-idx*2,-3,0,0,0,0]
 			if id=="relief": row=[STREET_JOBS[idx]+" · 替一小时",JOB_NOTES[idx],1,end,roundi(pay*0.45),-9,-1,0,0,0,-1]
 		"pitch":
@@ -139,7 +139,7 @@ func life_action(id:String) -> bool:
 	var a=activity(id)
 	if unavailable(a): return false
 	s.activities.append(a.key)
-	s.hour+=a.hours
+	spend_minutes(a.hours*60)
 	cash(a.cash)
 	for k in ["energy","mood","skill","rep","xp"]:
 		s[k]=clampi(s[k]+a[k],0,100 if k in ["energy","mood","rep"] else 999999)

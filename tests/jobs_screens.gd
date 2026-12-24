@@ -29,6 +29,7 @@ func start():
 	g.set_process(false)
 	g.activate("pilot")
 	g.activate("pilot_quick")
+	g.activate("skip_inner")
 	g.activate("close")
 	g.s.speed=0
 	g.s.seed=11
@@ -64,6 +65,8 @@ func start():
 	g.activate("next")
 	g.s.activities.clear()
 	g.s.day+=1
+	g.s.side=false
+	g.s.money=410
 	g.s.seed=12
 	g.s.hour=15
 	g.s.minute=0.0
@@ -79,7 +82,7 @@ func start():
 	await snap("counter")
 	g.activate("method_1")
 	g.activate("sell_hour")
-	g.activate("price_21")
+	g.activate("price_17")
 	await snap("round2")
 	g.activate("sell_hour")
 	g.activate("restock")

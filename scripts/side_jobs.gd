@@ -77,14 +77,17 @@ func queue_encounter(action_id:String):
 	s.event_no+=1
 
 func busy() -> bool:
-	return s.pending>=0 or s.unread or s.result!="" or (s.has("pilot") and not s.pilot.shift.is_empty())
+	return not s.venue_game.is_empty() or s.pending>=0 or s.unread or s.result!="" or (s.has("pilot") and not s.pilot.shift.is_empty())
 
 func side_block(key:String) -> String:
 	if busy(): return "先完成当前事务"
 	if s.courier: return "请先处理在途配送"
 	if s.stall: return "请先收摊"
-	if key in s.activities: return "今天已经接过单" if key=="delivery" else "今天已收摊"
-	if s.has("pilot") and gig_used(): return "今天已接过一份外快"
+	var repeat_run=key=="delivery" and key in s.activities
+	if repeat_run and s.activities.count(key)>=3: return "今天已取货三趟"
+	if not repeat_run:
+		if key in s.activities: return "今天已收摊"
+		if s.has("pilot") and gig_used(): return "今天已选其他外快"
 	if hunger_at(now_minute())==0: return "先用餐或吃背包里的食物"
 	return ""
 

@@ -22,7 +22,7 @@ func load_state(source:Dictionary) -> bool:
 	if source.has("pilot")!=s.has("pilot"): return false
 	var state=source.duplicate(true)
 	var version=state.get("version",0)
-	if version not in [1,2,3,4,5,6,7] or not state.has_all(["day","hour","zone","pos","firm","level","money","journal","pending","result","won"]): return false
+	if version not in [1,2,3,4,5,6,7,8] or not state.has_all(["day","hour","zone","pos","firm","level","money","journal","pending","result","won"]): return false
 	if state.zone not in ["town","office","home","harbor","lane","park"] and not (state.zone=="store" and s.has("pilot")): return false
 	if state.firm not in [-1,0,1,2] or state.level not in range(8 if version>=3 else 5): return false
 	if state.pending not in range(-1,EVENTS.size()) or (state.firm<0 and state.zone=="office"): return false
@@ -54,8 +54,14 @@ func load_state(source:Dictionary) -> bool:
 				state.courier=Courier.upgrade(old)
 				if not state.courier: return false
 			state.pilot.erase("courier")
-	if not valid_office(state): return false
+	if version<8:
+		state.merge(Character.neighborhood(),true)
+		# Keep former rent promise for the rest of a started cycle, no retroactive charges.
+		if state.period is Dictionary and (state.period.get("rent",0)>0 or state.legacy_cycle):
+			state.old_rent_end=state.day+6-(state.day-1)%7
+		if state.stall is Dictionary and state.stall: state.stall.legacy=true
 	if not state.has_all(s.keys()) or state.mode not in range(3) or not state.abilities is Array or state.abilities.size()!=5: return false
+	if not valid_office(state) or not preload("res://scripts/data/venue_save.gd").valid(state): return false
 	if state.company!="":
 		var id=COMPANY_IDS.find(state.company)
 		if id<0 or not Companies.available(id,state.job): return false
@@ -84,7 +90,7 @@ func load_state(source:Dictionary) -> bool:
 	if City.street(state):
 		var district=City.district(state)
 		state.pos=Vector2(clampf(state.pos.x,City.MARGIN,City.WIDTH[district]-City.MARGIN),City.FEET[district])
-	state.version=7
+	state.version=8
 	if not state.period is Dictionary or not state.period.has_all(Character.period().keys()) or not state.contacts is Array or state.contacts.size()!=3: return false
 	if not state.contract is Dictionary or not state.history is Array or not state.activities is Array: return false
 	if not state.courier is Dictionary or not Courier.valid(state.courier): return false
@@ -254,8 +260,8 @@ func action(id:String) -> Array:
 		"rest": return ["躺在沙发上听歌",2,0,10,22,0,0,0]
 		"coffee": return ["海盐拿铁",1,32,24,8,0,0,0]
 		"cake": return ["草莓千层套餐",1,68,16,29,0,0,0]
-		"side": return ["咖啡馆顶班",3,-260-s.abilities[2]*30,-32,-8,0,0,0]
-		"freelance": return ["远程接单",3,-430-s.abilities[2]*30-expert()*180-skill_rank("coding")*25,-28,-6,2,0,0]
+		"side": return ["咖啡馆顶班",3,-56-s.abilities[2]*3,-32,-8,0,0,0]
+		"freelance": return ["远程接单",3,-98-s.abilities[2]*3-expert()*60-skill_rank("coding")*12,-28,-6,2,0,0]
 	return []
 
 func reason(id:String) -> String:
@@ -280,7 +286,8 @@ func reason(id:String) -> String:
 	if id=="freelance" and s.skill<8: return "专业达到 8 解锁高薪接单"
 	if id in ["side","freelance"] and s.side: return "今天已做过兼职"
 	if id=="break" and s.nap: return "今天已小憩"
-	if not fits(a[1]): return "时间不足，22:00 结束一天"
+	if id=="side" and not fits(a[1],22): return "咖啡馆 22 点打烊"
+	if not fits(a[1]): return "时间不足，午夜结束一天"
 	if s.energy+a[3]<0: return "体力不足，先休息或用餐"
 	if s.money<a[2]: return "现金不足"
 	return ""
@@ -342,7 +349,7 @@ func perform(id:String, choice:int=-1):
 		s.attended=true
 		s.base_pay+=int(salary()/5.0)
 		log_item("出勤 · 应发底薪 +%d 元"%int(salary()/5.0))
-	s.hour+=a[1]
+	spend_minutes(a[1]*60)
 	var effect=[a[0],-a[2],a[3],a[4],a[5],a[6],a[7]]
 	apply_stats(effect)
 	delta_text=effects(effect)
@@ -428,9 +435,21 @@ func buy(i:int):
 func check_end():
 	if s.rep<=0 and s.firm>=0: dismiss()
 
+func rest_effect() -> Dictionary:
+	var outdoor=sleeping_out()
+	var bed="bed" in s.upgrades and not homeless() and not outdoor
+	var early=s.hour<=19 and not outdoor
+	var recovery=62 if under_contract() else 49
+	if outdoor: recovery=(36 if s.chapters[0]==3 else 26) if camping() else 18
+	var energy=mini(100,s.energy+recovery+(15 if early else 0)+(20 if bed else 0)+s.abilities[4]*5)
+	var mood=clampi(s.mood+(-10 if outdoor else 10+(5 if early else 0)+(8 if bed else 0)),0,100)
+	return {"energy":energy,"mood":mood}
+
 func settle():
-	if s.pending>=0 or s.result!="" or s.unread or s.stall: return
+	if s.pending>=0 or s.result!="" or s.unread or s.stall or s.venue_game: return
 	if s.courier: cancel_delivery(delivery_late())
+	var rest=rest_effect()
+	var turned_away=locked_tonight()
 	var missed=due()
 	var loss=loss_tonight()
 	var previous=s.dismissed
@@ -449,11 +468,19 @@ func settle():
 	if previous!=s.dismissed: note="口碑归零，已被辞退。已赚的工资保留，可重新求职。"
 	if s.deadline_cash and s.day>=s.deadline_cash and overdue()>0:
 		s.result="broke"
+		s.outside=false
 		return
-	var bed="bed" in s.upgrades and not homeless()
-	var early=s.hour<=19
-	s.energy=mini(100,s.energy+(35 if homeless() else 55)+(15 if early else 0)+(20 if bed else 0)+s.abilities[4]*5)
-	s.mood=mini(100,s.mood+10+(5 if early else 0)+(8 if bed else 0))
+	var outdoor=camping()
+	s.energy=rest.energy
+	s.mood=rest.mood
+	if outdoor:
+		s.park_count+=1
+		log_item("听潮公园过夜 · 恢复较少，心情 -10")
+		note+=" · 在公园过了一夜"
+	elif turned_away:
+		log_item("欠租未清 · 在屋檐下过夜，未收日租")
+		note+=" · 暂时无法入住"
+	s.outside=false
 	s.day+=1
 	s.activities.clear()
 	s.fast_day=false
@@ -467,7 +494,7 @@ func settle():
 	notice=""
 	for k in ["paid","team","studied","nap","side","event_today","challenge","reviewed","support","clocked","attended","sprint","patch","shifted","trained","handover","team_help"]: s[k]=false
 	for k in ["done","income","expense","challenge_score"]: s[k]=0
-	City.doorstep(s,City.COURT if homeless() else City.HOME)
+	City.doorstep(s,City.GARDEN if outdoor or homeless() else City.HOME)
 	office_morning()
 	check_end()
 	if previous!=s.dismissed: note="口碑归零，已被辞退。已赚工资保留，可重新求职。"

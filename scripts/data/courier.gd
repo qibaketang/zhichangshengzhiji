@@ -27,7 +27,7 @@ static func add_on(s:Dictionary,d:Dictionary) -> Dictionary:
 		stop=City.FIRM+2 if d.stops[1]==City.FIRM+1 else City.FIRM+1
 	var route=[stop,d.stops[1]]
 	var minutes=estimate(s,route)-estimate(s,[d.stops[1]])
-	var fee=(18 if minutes<=8 else (32 if minutes<=21 else 40))*(1 if s.has("pilot") else 2)
+	var fee=5 if minutes<=8 else (8 if minutes<=21 else 10)
 	return {"stop":stop,"time":minutes,"fee":fee,"total":SIGN+estimate(s,route)}
 const LEGACY=[[City.MARKET],[City.COURT,City.FIRM+1]]
 
@@ -51,12 +51,9 @@ static func estimate(s:Dictionary,route:Array,sign_time:int=SIGN) -> int:
 static func offer(s:Dictionary,id:String,scene:int,minute:int) -> Dictionary:
 	var idx=IDS.find(id)
 	if idx<0: return {}
-	var route=stops(idx,scene,minute>=17*60)
-	var pay=[110,335,235][idx]+mini(5,s.delivery_count)*[14,30,22][idx]
-	if idx>0 and scene in [2,5]: pay+=100
-	if s.has("pilot"):
-		pay=[72,122,94][idx]+mini(5,s.delivery_count)*4
-		if idx>0 and scene in [2,5]: pay+=12
+	var route=stops(idx,scene+s.activities.count("delivery"),minute>=17*60)
+	var pay=[8,19,16][idx]+int(mini(5,s.delivery_count)*0.6)
+	if idx>0 and scene in [2,5]: pay+=4
 	# The deadline has a fixed timetable. Riding shortens travel, never the window.
 	var start={"zone":City.ZONES[2],"pos":City.position(City.DELIVERY),"hour":s.hour,"minute":s.minute}
 	var window=PREP+estimate(start,route)+[24,32,9][idx]
@@ -67,9 +64,9 @@ static func offer(s:Dictionary,id:String,scene:int,minute:int) -> Dictionary:
 	if idx==1:
 		var first=floori(pay*0.4)
 		fees=[first,pay-first]
-	return {"id":id,"title":TITLES[idx],"stops":route,"fees":fees,"pay":pay,"tip":[8,14,28][idx]*(1 if s.has("pilot") else 3),
+	return {"id":id,"title":TITLES[idx],"stops":route,"fees":fees,"pay":pay,"tip":[2,4,5][idx],
 		"duration":duration,"end":mini(1320,minute+window),"sign":SIGN,
-		"energy":([10,19,17] if s.has("pilot") else [11,34,24])[idx],"step":0,"paid":0}
+		"energy":[6,13,10][idx],"step":0,"paid":0}
 
 static func upgrade(old:Dictionary) -> Dictionary:
 	if old.get("index") not in [0,1] or not old.get("step") is int: return {}

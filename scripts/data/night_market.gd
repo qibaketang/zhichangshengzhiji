@@ -6,8 +6,8 @@ const STOCK=[6,12,24,40]
 const COST=12
 const TOP_UP=6
 const LATE_COST=14
-const PILOT_PRICES=[15,18,21]
-const PRICES=[20,25,32]
+const PILOT_PRICES=[14,15,17]
+const PRICES=PILOT_PRICES
 const METHODS=["守摊","吆喝","快手出餐"]
 const ENERGY=[6,10,9]
 const CAPACITY=[12,12,18]
@@ -25,7 +25,8 @@ const OUTLOOK=["晚饭前后人最多","演出散场，19 点有一波客人","�
 const PERIODS=["开市","晚饭","夜游","宵夜","末场"]
 
 static func prices(s:Dictionary) -> Array:
-	return PILOT_PRICES if s.has("pilot") else PRICES
+	if s.get("stall",{}).get("legacy",false): return [15,18,21] if s.has("pilot") else [20,25,32]
+	return PRICES
 
 static func rounds(minute:int) -> int:
 	return clampi(floori((END-maxi(START,minute))/60.0),0,3)
@@ -34,9 +35,9 @@ static func forecast(s:Dictionary,scene:int,minute:int,price:int,method:int,nois
 	var slot=clampi(int(minute/60.0)-17,0,4)
 	var tier=prices(s).find(price)
 	var repeaters=mini(3,s.contacts[0])+mini(2,int(s.sales/2.0))
-	var base=FLOW[scene][slot]+repeaters
+	var base=roundi(FLOW[scene][slot]*0.78)+repeaters
 	# Price-sensitive commuters leave early. At a rush, serving speed matters more.
-	var resistance=[0,3,7][tier] if not s.has("pilot") else [0,2,5][tier]
+	var resistance=[0,2,5][tier]
 	if scene in [1,3] and slot in [1,2]: resistance=maxi(0,resistance-1)
 	if scene==2 and tier==2: resistance+=1
 	var center=base-resistance+(3 if method==1 else 0)

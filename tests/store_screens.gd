@@ -26,6 +26,7 @@ func start():
 	await process_frame
 	game.activate("pilot")
 	game.activate("pilot_quick")
+	game.activate("skip_inner")
 	game.activate("close")
 	game.s.speed=0
 	for id in game.City.SHOPS:

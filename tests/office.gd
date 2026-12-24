@@ -11,6 +11,7 @@ func check(ok,what):
 
 func employed(firm=0,job="dev",day=1):
 	var r=Career.new(44)
+	r.s.money=850
 	check(r.join_company(firm,job),"hired")
 	r.s.zone="office"
 	r.s.day=day
@@ -184,7 +185,7 @@ func finance():
 	r.s.paid=true
 	r=reload_run(r)
 	r.settle()
-	check(r.s.day==9 and not r.s.deadline and r.s.rep==30 and r.surplus()==-bond-50 and not r.s.office.bond,"forfeit once")
+	check(r.s.day==9 and not r.s.deadline and r.s.rep==30 and r.surplus()==-bond-108 and not r.s.office.bond,"forfeit once")
 	r=employed()
 	r.accept_request("solo")
 	r.s.rep=0
@@ -204,7 +205,7 @@ func migration():
 	var old=r.s.duplicate(true)
 	old.erase("office")
 	old.version=5
-	check(r.load_state(old) and r.s.version==7 and r.s.deadline==3 and not r.s.office.kind,"v5 ordinary project")
+	check(r.load_state(old) and r.s.version==8 and r.s.deadline==3 and not r.s.office.kind,"v5 ordinary project")
 	check(not old.has("office") and old.version==5,"v5 not overwritten")
 	for key in ["bonds","kind","referral","follow","bond"]:
 		var corrupt=r.s.duplicate(true)
@@ -219,15 +220,15 @@ func scenarios():
 		game.preview_office()
 		var r=game.run
 		var s=r.s
-		check(r.schedule()[1].left==-680,"rent pressure")
+		check(r.schedule()[1].left==-500,"rent pressure")
 		check(r.accept_request("skip" if path=="skip_market" else path),"demo choice")
 		if path.begins_with("skip"): check(not r.accept_request("solo"),"decline today")
 		r.perform("quiz",r.correct())
-		if path=="pair": check(r.decide("1",1) and s.money==1420,"pair with help")
+		if path=="pair": check(r.decide("1",1) and s.money==1600,"pair with help")
 		if path=="solo":
 			r.perform("regular")
 			r.perform("team")
-			check(s.progress==4 and s.money==420,"solo day one")
+			check(s.progress==4 and s.money==600,"solo day one")
 		if path=="skip_market":
 			r.perform("regular")
 			if s.pending>=0: r.respond(1)
@@ -235,10 +236,14 @@ func scenarios():
 			r.spend_minutes(game.City.quote(s,game.City.MARKET).walk)
 			game.City.doorstep(s,game.City.MARKET)
 			if s.hour<17: check(r.wait_for_market(),"wait for market")
-			# In the rain, choose a smaller lot at a regular price and refill only once.
-			check(r.open_stall(12,25),"night market")
-			for hour in 3: check(r.sell_hour(25,1,hour==1),"pitch to passers-by")
-			check(r.job_receipt.sold==18 and r.job_receipt.revenue-r.job_receipt.cost==222,"rainy day net")
+			# In the rain, choose a smaller lot at a regular price and leave when sold out.
+			check(r.open_stall(12,15),"night market")
+			for hour in 3:
+				if not s.stall.stock:
+					check(r.close_stall(),"close when sold out")
+					break
+				check(r.sell_hour(15,1),"pitch to passers-by")
+			check(r.job_receipt.sold==12 and r.job_receipt.revenue-r.job_receipt.cost==36,"rainy day net")
 		if s.pending>=0: r.respond(1)
 		r.settle()
 		check(s.day==4,"rent day")
@@ -249,9 +254,9 @@ func scenarios():
 		if s.pending>=0: r.respond(1)
 		r.settle()
 		check(s.day==5,"rent settlement")
-		if path=="solo": check(s.money==1320 and s.completed==1,"solo net")
-		if path=="pair": check(s.money==320 and s.completed==1,"pair net")
-		if path=="skip": check(r.overdue()==680 and not s.result,"rent grace")
+		if path=="solo": check(s.money==1500 and s.completed==1,"solo net")
+		if path=="pair": check(s.money==500 and s.completed==1,"pair net")
+		if path=="skip": check(r.overdue()==500 and not s.result,"rent grace")
 		if path=="skip_market": check(not r.overdue(),"alternative route")
 		print("OFFICE ",path," D5 cash ",s.money," overdue ",r.overdue()," rep ",s.rep," xp ",s.xp)
 		game.activate("preview_end")

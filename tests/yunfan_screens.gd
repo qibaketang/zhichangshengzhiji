@@ -23,6 +23,7 @@ func start():
 	game.activate("pilot")
 	await shot("y_menu")
 	game.activate("pilot_quick")
+	game.activate("skip_inner")
 	await shot("y_agenda")
 	game.activate("close")
 	game.toast_time=0
@@ -88,6 +89,7 @@ func start():
 	await shot("y_sleep")
 	game.activate("settle")
 	game.activate("next")
+	if game.panel=="thought": game.activate("skip_inner")
 	game.at_stop(7)
 	game.s.pilot.base=88
 	game.activate("ask_wait")
@@ -97,7 +99,7 @@ func start():
 	game.activate("open_stall")
 	await shot("y_serve")
 	game.activate("sell_hour")
-	game.activate("price_21")
+	game.activate("price_17")
 	await shot("y_change")
 	game.activate("sell_hour")
 	if game.s.stall and not game.s.stall.stock: game.activate("restock")

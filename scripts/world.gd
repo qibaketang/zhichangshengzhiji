@@ -11,9 +11,10 @@ const OFFICE=[
 	["会议桌","chart",Vector2(767,365),Vector2(767,570),Rect2(564,188,402,300)],
 	["茶水间","cup",Vector2(1268,365),Vector2(1268,570),Rect2(1060,205,451,295)],
 	["回到街区","pin",Vector2(765,725),Vector2(765,688),Rect2(624,697,255,90)]]
+const LODGING=preload("res://assets/neighborhood/room.png")
 const HOME=[
 	["书桌","book",Vector2(274,365),Vector2(274,576),Rect2(69,175,398,316)],
-	["客厅","cup",Vector2(768,365),Vector2(768,576),Rect2(525,224,480,273)],
+	["生活区","cup",Vector2(768,365),Vector2(768,576),Rect2(525,224,480,273)],
 	["睡觉","moon",Vector2(1345,365),Vector2(1345,576),Rect2(1100,213,430,283)],
 	["回到街区","pin",Vector2(765,725),Vector2(765,688),Rect2(624,697,255,90)]]
 var dest=-1
@@ -169,9 +170,9 @@ func panorama():
 	var width=City.WIDTH[i]
 	street_art(i,Rect2(-scroll,City.TOP[i],width,width/3.0))
 	street_effects(i,scroll)
-	if pilot():
-		for stop in City.locations(s,i):
-			if stop>=City.STORE: shopfront(stop,scroll)
+	for stop in City.locations(s,i):
+		if stop>=City.GARDEN: venue_front(stop,scroll)
+		elif stop>=City.STORE: shopfront(stop,scroll)
 	bus_stop(i,scroll)
 	var near=street_near()
 	for j in 4:
@@ -203,7 +204,7 @@ func scenery():
 	if City.street(s):
 		panorama()
 		return
-	draw_texture_rect(STUDIO if s.zone=="office" and run.studio() else BACKGROUNDS[s.zone],Rect2(0,0,1536,864),false)
+	draw_texture_rect(STUDIO if s.zone=="office" and run.studio() else (LODGING if s.zone=="home" and not run.under_contract() and not run.old_rent() else BACKGROUNDS[s.zone]),Rect2(0,0,1536,864),false)
 	if s.zone=="office" and s.hour>=17: fill(0,0,1536,864,Color("fb773132"))
 	if s.zone=="home" and s.hour<16: fill(0,0,1536,864,Color("fff7d11a"))
 	var colleagues=run.crowd.walkers

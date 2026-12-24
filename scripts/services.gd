@@ -80,7 +80,7 @@ func services():
 		"blocked":
 			dialog("暂时无法回家","home",354,674)
 			txt("先付清欠租，恢复公寓使用权。",768,top+18,25,RED,1)
-			txt("可在外过夜，但每晚少恢复 20 体力。",768,top+88,23,BLUE,1)
+			txt("今晚若仍无法入住，去公园比在屋檐下恢复得好。",768,top+88,23,BLUE,1)
 			duo("sidejob","去兼职","bank","去补缴",top+154)
 
 func phone_panel():
@@ -99,14 +99,15 @@ func phone_panel():
 		["today","今日机会","flag","8dd4e9"],["ledger","账本","book","c5bde4"],["goals","成就","star","99d8f3"]]
 	for i in apps.size():
 		var x=614+(i%3)*154
-		var y=362+int(i/3.0)*176
+		var y=328+int(i/3.0)*148
 		var app=apps[i]
 		var on=hit(app[0],x-60,y-47,120,123)
 		if on: y-=4
 		box(x-45,y-42,90,86,GOLD if on else Color(app[3]),on)
 		icon(app[2],x,y,3)
 		txt(app[1],x,y+67,22,INK,1)
-	button("close","放下手机",620,690,296,62,GOLD)
+	button("neighbors","街坊手记    %d / 5"%s.met.size(),561,590,414,61,Color("aadfce"),"heart")
+	button("close","放下手机",620,686,296,62,GOLD)
 	slab(705,792,126,6,LIGHT,2)
 
 func month_panel():

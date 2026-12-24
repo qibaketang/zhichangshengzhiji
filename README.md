@@ -1,6 +1,21 @@
 # 都市职场逆袭记
 
-Godot 4.7.2 纯 GDScript 单机经营游戏，当前版本 0.13.0。用 Godot 打开 [project.godot](project.godot) 后按 F5。从负债失业开始，在晴湾市面试、打卡、领到第一份月薪，逐步还清欠款，挑战行业传奇或合伙人。操作和经济规则见 [试玩说明](docs/试玩说明.txt)。
+Godot 4.7.2 纯 GDScript 单机经营游戏，当前版本 0.14.0。用 Godot 打开 [project.godot](project.godot) 后按 F5。从负债失业开始，在晴湾市面试、打卡、领到第一份月薪，逐步还清欠款，挑战行业传奇或合伙人。操作和经济规则见 [试玩说明](docs/试玩说明.txt)。
+
+## v0.14.0 今晚住哪儿
+
+先从标题进入「云帆科技 / 生存试点」。[搬进日租单间](docs/neighborhood/intro.png)那天，手头有 286 元。第一晚 78 元，第二晚还有 300 元到期，工资第七晚才到账。去罗记煮几碗面换一顿员工餐，还是等到傍晚去蓝鲸调饮？第一次发薪后，可以把一晚一晚的房钱换成[七晚月租](docs/neighborhood/housing.png)，最后买下自己的公寓。
+
+![乔一川和方角棋牌室](docs/neighborhood/host1.png)
+
+- **给晚上留点时间。** 每小时自然走时 90 秒，24 点结束一天。云帆初期处理工单和攻坚各用两小时。按 N 看睡前账单和明早状态。去听潮公园[露宿](docs/neighborhood/camp.png)省下当晚日租，但会影响恢复，下雨更伤身体。
+- **走进街坊的生活。** 五个人各有一段可以隔天继续的故事。开口前可以先看他们的喜好。试点可从背包[送礼](docs/neighborhood/gifted.png)，按 T 看[街坊手记](docs/neighborhood/neighbors.png)。公园[散步](docs/neighborhood/walk.png)时还会碰到七种小事。
+- **下班后亲手做一班。** 罗记饭店同时看三口锅，蓝鲸酒吧需要[选料和控制液面](docs/neighborhood/mix.png)。按完成量和合格数拿钱，Esc 可提早结算。跑单要回站取货，每天最多三趟。两种旅程的烤串售价均为 14、15、17 元。
+- **休息也有玩法。** 找乔一川玩二十一点、五子棋、[六杆清台](docs/neighborhood/pool.png)或水果老虎机。去好运彩票店找宋扬，拖动鼠标[刮开票面](docs/neighborhood/scratch.png)，也可以聊聊他正在画的[那本漫画](docs/neighborhood/comic.png)。所有玩法仅使用游戏内现金。
+
+![罗记饭店后厨实机画面](docs/neighborhood/cook.png)
+
+存档格式升级到版本 8。已计入本月旧约租金的存档沿用旧约到发薪夜，在途订单、在营摊位和试点班次可继续。**以下按版本记录开发过程，历史截图和旧版价格仅作对照。** 当前数值见[经济与资产设计](docs/经济与资产设计.md)，美术与生成提示词见[街区美术记录](docs/街区美术提示词.md)。
 
 ## v0.13.0 跑单、夜市与街区事件
 
@@ -98,7 +113,7 @@ v0.3.0 开放研发职业线。点击标题页的 **晋升体验** 可以直接�
 
 [晋升路线](docs/tech/roadmap.png) · [分支选择](docs/tech/branch.png) · [链路联调](docs/tech/circuit.png) · [技能研修](docs/tech/skills.png) · [猎头邀请](docs/tech/jobs.png)
 
-- [游戏设计文档 GDD v1.17](docs/游戏设计文档.md) 整理从负债失业到单项逆袭或全面成功的玩法，涵盖六职业与五种独立结局。
+- [游戏设计文档 GDD v1.18](docs/游戏设计文档.md) 整理从负债失业到单项逆袭或全面成功的玩法，涵盖六职业与五种独立结局。
 - [首版设计问答记录](docs/设计问答记录.md) 按题号保留 49 项决定和第 50 题的暂缓状态。
 - [开发路线图](docs/开发路线图.md) 对照原型列出缺口及「晴湾第一个月」的开发顺序与验收方式。
 - [经济与资产设计](docs/经济与资产设计.md) 说明月度工资、债务危机和财务自由的设计口径及待测算例。
@@ -131,6 +146,8 @@ $godot = 'D:\software\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_co
 | scripts/game.gd | 输入、场景切换、弹窗流程、存读档、音频 |
 | scripts/economy.gd | 时钟、分日账单、预支与短借、储蓄与基金、月结及财务自由 |
 | scripts/life.gd、life_ui.gd | 每日邀约、交情、委托及财务界面 |
+| scripts/neighborhood.gd、neighborhood_ui.gd、activities_ui.gd | 街坊对话、住房、心声和场地交互 |
+| scripts/data/neighbors.gd、venue.gd、table_play.gd、venue_save.gd | 人物与故事、活动和结算、桌游规则与存档校验 |
 | scripts/side_jobs.gd、side_ui.gd | 配送、经营、偶遇筛选及兼职大厅 |
 | scripts/data/courier.gd、night_market.gd | 派单估时、报价、客流、补货与订单存档校验 |
 | scripts/fishing.gd、fishing_ui.gd | 功能开发的计时、概率、判定、角色和动态屏幕 |
@@ -164,9 +181,13 @@ $godot = 'D:\software\Godot_v4.7.2-stable_win64.exe\Godot_v4.7.2-stable_win64_co
 & $godot --headless --path . --script res://tests/retail.gd
 & $godot --headless --path . --script res://tests/jobs.gd
 & $godot --headless --path . --script res://tests/street_week.gd
+& $godot --headless --path . --script res://tests/neighborhood.gd
+& $godot --headless --path . --script res://tests/venue_week.gd
 & $godot --headless --path . --script res://tests/fishing.gd
 python tests/gdd_tables.py
 & $godot --path . --script res://tests/input.gd
+& $godot --path . --script res://tests/neighborhood_input.gd
+& $godot --path . --resolution 1280x720 --script res://tests/neighborhood_screens.gd
 & $godot --path . --resolution 1536x864 --script res://tests/screens.gd
 & $godot --path . --resolution 1280x720 --script res://tests/yunfan_screens.gd
 & $godot --path . --resolution 1280x720 --script res://tests/jobs_screens.gd
@@ -176,11 +197,13 @@ python tests/gdd_tables.py
 & .\tools\build_windows.ps1 -Godot $godot
 ```
 
+[街坊专项](tests/neighborhood.gd)覆盖两种存档、日租包月、露宿、送礼、隔天回访、桌游、兼职、活动中途读档与只结算一次。[餐饮首周](tests/venue_week.gd)分别以饭店和酒吧为主要外快，每个种子每天故意失手一份。[窗口输入](tests/neighborhood_input.gd)用键鼠事件验证地图、人物、刮票、物理运动和睡前确认。
+
 [街区专项](tests/jobs.gd)检查派单截止、半途取消、签收、额外绕路、库存、经营预测、营业中读档和事件触发。[云帆首周实走](tests/street_week.gd)用两条路线各跑 24 个开局，计入街上移动、便利店购物、工位交付和夜间账单。
 
 规则测试覆盖三家公司的研发双线及原有设计和金融岗位，每条路线跑 21 个种子，共 168 局。[生活与现金流测试](tests/life.gd) 使用四种策略各跑 24 个开局，另测夜市价格范围、逾期、大单违约、旧档过渡、六个月收支及合伙人后继续经营。另验算 768 个联调棋盘，覆盖通关、辞退与再就业、首次逾期到破产、救急还款、周末、跨周项目、重复发薪、存档回读及备份恢复。[街道测试](tests/streets.gd) 遍历标准旅程九个地点和四个公交站间的路线，检查转场、车费、时钟、暂停、读档及试点商店和门诊的位置限制。[角色移动测试](tests/actor_space.gd)覆盖自主走动、迎面停让、持续接触、斜向绕行、点击目标、不同帧率下的移动、上下班和旧档恢复。[职场测试](tests/office.gd)覆盖九名同事、分支后果、保证金、项目互斥及四条交租路线。[试点测试](tests/yunfan.gd)单独检查 72 个首周开局、班次恢复及两套存档隔离。[商店测试](tests/retail.gd)覆盖三家店的货架寻路、商品使用、付款、容量、未付款离店和存档恢复。[功能开发规则测试](tests/fishing.gd)检查四种操作策略各 1,000 局的通关率与时长、10,000 次回头分布、判定边界、离焦暂停和工资结算。[实时测试](tests/fishing_play.gd)需要桌面图形和音频输出，自动交替按鼠标和空格跑一局，检查不同状态的音效、动态伴奏及 Godot 总线峰值。输入测试在引擎视口派发鼠标和键盘事件。截图测试向 dev 目录写入各界面 PNG。测试使用独立临时存档或禁用存档，不接触玩家存档。
 
-仅最后一步导出需要 Windows 模板。将 Godot 4.7.2 官方模板包中的 `windows_release_x86_64.exe` 放入 `dev/`，或安装对应版本的标准导出模板后清空预设里的自定义模板路径。构建脚本导入资源、运行规则测试并生成 `release/v0.13.0/都市职场逆袭记.exe` 和含许可文本与说明的 Windows 压缩包。仓库不包含导出模板、可执行程序或压缩包。
+仅最后一步导出需要 Windows 模板。将 Godot 4.7.2 官方模板包中的 `windows_release_x86_64.exe` 放入 `dev/`，或安装对应版本的标准导出模板后清空预设里的自定义模板路径。构建脚本导入资源、运行规则测试并生成 `release/v0.14.0/都市职场逆袭记.exe` 和含许可文本与说明的 Windows 压缩包。仓库不包含导出模板、可执行程序或压缩包。
 
 ## 当前边界
 

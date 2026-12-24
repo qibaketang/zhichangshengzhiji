@@ -33,7 +33,7 @@ func panels():
 			txt("手头现金 ¥ "+money(s.money),x,top+82,26,GREEN)
 			txt("创业欠款 ¥ "+money(s.debt),dialog_x+dialog_w-38,top+82,26,RED,2)
 			rule(top+120)
-			txt("2 日还 %d，4 日交租 %d，6 日再还 %d。"%[run.scheduled(2)[2],run.plan()[3],run.plan()[5]-run.scheduled(2)[2]],x,top+162,27)
+			txt("每晚房租 %d 元。2 日还 %d，4、6 日再还。"%[run.daily_rate(),run.scheduled(2)[2]],x,top+162,27)
 			txt("每天花 %d 元。工资 7 日才到账，可以预支或赚外快。"%run.scheduled(1)[1],x,top+221,23,BLUE)
 			txt("A / D 沿街走，O 找机会，M 查地图。到公交站乘车。",x,top+266,23,BLUE)
 			duo("today","先看机会","jobs","查看招聘",top+314)
@@ -122,27 +122,57 @@ func panels():
 			txt("现金 ¥ %d    体力 %d    心情 %d    口碑 %d"%[s.money,s.energy,s.mood,s.rep],768,top+328,23,BLUE,1)
 			button("choice2","婉拒    ·    不消耗时间  Esc",dialog_x+28,top+381,dialog_w-56,63,PAPER)
 		"sleep":
-			dialog("结束第 %d 天  ·  "%s.day+run.date_label(),"moon",558,806,s.hour<22)
+			dialog(("公园露宿" if s.outside else "今晚住宿")+"   /   第 %d 天  ·  "%s.day+run.time_label(),"moon",699,908,s.hour<24)
 			var last=run.weekday()==6
 			txt("当前现金 ¥ "+money(s.money),dialog_x+35,top+13)
 			txt("本月应发 ¥ "+money(run.accrued()),dialog_x+dialog_w-35,top+13,24,BLUE,2)
 			rule(top+51)
 			var tonight=run.schedule()[0]
 			var left=tonight.left
-			txt(("今晚扣 %d 元，"%tonight.cost)+("还差 ¥ " if left<0 else "可余 ¥ ")+money(abs(left)),768,top+97,30,RED if left<0 else GREEN,1)
-			var loss=run.loss_tonight()
-			var msg="今日未达标，将损失 %d 口碑"%loss if loss else "今日没有漏交处罚"
-			if s.deadline==s.day: msg="项目到期，今晚合计扣 %d 口碑"%loss+("，损失保证金 %d 元"%s.office.bond if s.office.bond else "")
+			var amount=tonight.cost+run.overdue()
+			txt(("今晚应付 %d 元，"%amount)+("还差 ¥ " if left<0 else "可余 ¥ ")+money(abs(left)),768,top+92,30,RED if left<0 else GREEN,1)
+			var due=run.scheduled(run.weekday()+1)
+			var pieces=[]
+			for j in 3:
+				if due[j]: pieces.append(["租金","生活费","还本"][j]+" ¥"+money(due[j]))
+			if last and tonight.fee: pieces.append("利息 ¥"+money(tonight.fee))
+			if last and s.period.bridge: pieces.append("短借 ¥"+money(s.period.bridge))
+			if run.overdue(): pieces.append("逾期 ¥"+money(run.overdue()))
+			if run.chargeback(run.weekday()+1): pieces.append("违约 ¥"+money(s.contract.advance))
+			if tonight.pay: pieces.append("先到账 +¥"+money(tonight.pay))
+			txt("    ".join(pieces) if pieces else "今晚没有到期账单",768,top+141,22,BLUE,1,833)
+			var loss=run.loss_tonight()+(10 if run.missed_job() else 0)
+			var msg="今日达标，明早 8 点起床。" if s.paid else "今日无漏交处罚，明早 8 点起床。"
+			if pilot(): msg="今日外快净收 %+d 元    餐费 %d 元"%[s.pilot.today_extra,s.pilot.food_cost]
+			if left<0:
+				msg="最晚第 %d 天睡前补齐。未还的到期本金加收 5%% 罚息。"%(s.deadline_cash if s.deadline_cash else s.day+run.grace_days())
+			if s.office.follow and left>=0: msg=run.promise_text()
+			if loss: msg="今天漏交或违约，口碑 -%d"%loss
+			if s.deadline==s.day and s.office.bond: msg+="，损失保证金 %d 元"%s.office.bond
+			if run.missed_job() and run.escrow(): msg+="，损失垫款 %d 元"%run.escrow()
 			if loss and s.rep<=loss: msg="口碑将归零，你会被辞退。已赚工资保留。"
 			if s.deadline_cash==s.day and left<0: msg="最后期限已到，欠款未补齐将破产！"
-			txt(msg,768,top+155,24,RED if loss or run.overdue() else BLUE,1)
-			txt(("大单未交付，损失垫款 %d 元、口碑 -10"%run.escrow() if run.escrow() else "委托未交付，今晚退 %d 元、口碑 -10"%s.contract.advance) if run.missed_job() else ("今晚先发薪 %d 元，再扣账单。"%tonight.pay if last else "20 点前入睡有额外恢复。到期未还本金加收 5% 罚息。"),768,top+207,21,BLUE,1)
-			var tip="已逾期 %d 元，计入今晚余额预测。"%run.overdue() if run.overdue() else "存款和基金不会自动抵扣，缺钱时可以去银行取回。"
-			if s.deadline==s.day and s.office.bond: tip="急单违约，已付的 %d 元保证金不再返还。"%s.office.bond
-			elif s.office.follow: tip=run.promise_text()
-			if pilot() and not s.office.follow and not s.office.bond: tip="饱腹 %d    今夜健康 %+d    今日餐费 %d 元    外快净收 %d 元"%[run.hunger(),run.health_change(),s.pilot.food_cost,s.pilot.today_extra]
-			txt(tip,768,top+251,21,BLUE,1,744)
-			duo("bank","查账与还款","settle","确认睡觉"+("并月结" if last else ""),top+321)
+			txt(msg,768,top+191,22,RED if loss or left<0 else BLUE,1,817)
+			var effects=run.rest_effect()
+			var tip="明早    体力 %d → %d     心情 %d → %d"%[s.energy,effects.energy,s.mood,effects.mood]
+			if pilot(): tip+="     饱腹 %d → %d     健康 %+d"%[run.hunger(),effects.food,effects.health]
+			txt(tip,768,top+247,22,BLUE,1,818)
+			var shelter=run.home_label()+("    ·    早睡额外恢复" if s.hour<20 else "    ·    明早 8 点起床")
+			if s.outside:
+				shelter=("雨夜露宿" if run.scene_index()==2 else "长椅过夜")+"   ·   "+run.camp_price_hint()+"，无早睡加成"
+			elif run.locked_tonight():
+				shelter="欠租未清    今晚在屋檐下过夜不收租，去公园能多恢复体力"
+			elif run.homeless():
+				shelter="今晚可先补清欠租，恢复入住   ·   "+run.home_label()
+			txt(shelter,768,top+302,23,RED if run.sleeping_out() else GREEN,1,824)
+			if s.outside:
+				button("camp_here" if s.hour>=24 else "close","改住公寓" if s.hour>=24 else "再想想，回到公园",dialog_x+34,top+352,840,56,LIGHT)
+			else:
+				var can_go=s.hour<24 and City.quote(s,City.GARDEN).walk_ok and s.zone!="store"
+				if City.at_place(s,City.GARDEN): button("camp_here","在长椅上过夜",dialog_x+34,top+352,410,56,LIGHT,"moon")
+				else: button("park_route","去公园露宿" if can_go else "午夜前到公园可露宿",dialog_x+34,top+352,410,56,LIGHT,"moon",not can_go)
+				button("housing","月租或买房",dialog_x+464,top+352,410,56,PAPER,"home",s.hour>=24 or s.owner)
+			duo("bank","查账与还款","settle",("确认露宿" if run.sleeping_out() else "确认睡觉")+("并月结" if last else ""),top+436)
 		"morning":
 			if office_demo and s.day==5:
 				var cleared=not run.overdue()
@@ -202,7 +232,7 @@ func auxiliary():
 				["入职","16:00 前面试，11:00 前打卡，20:00 前交付。"],
 				["晋升","办公室按 F 找同事、接急单。到会议桌申请晋升。"],
 				["作息","体力不足时去茶水间。心情低于 15 需要先放松。"],
-				["生活","O 看机会，B 查账。2、6 日还款，4 日付租，7 日发薪。"],
+				["生活","O 看机会，B 查账。按晚付租，2、4、6 日还款，7 日发薪。"],
 				["风险","逾期可补缴 3 天（极限 2 天）。口碑归零会被辞退。"],
 				["目标","按 R 看技术路线，K 学技能，人物页查看晋升要求。"]]
 			for i in help.size():
@@ -236,7 +266,7 @@ func auxiliary():
 			dialog(title,"star" if win else "flag",447,726,false)
 			var line={"win":"你从实习生一路成长，终于有资格决定公司的未来。","broke":"宽限期已过，仍有欠款未补齐。下次可以多接兼职，或取回储蓄应急。","fired":"口碑已经归零。下次优先完成当日交付，也可以和同事复盘挽回口碑。"}[s.result]
 			if win and s.last_ending=="legend": line="从第一张工单到整座城市的数字服务，你设计的系统已成为晴湾的行业标杆。"
-			if win and s.last_ending=="freedom": line="房租到期了。你看了眼本月的利息和分红，放心地关掉了闹钟。接下来，工作由你自己挑。"
+			if win and s.last_ending=="freedom": line="天刚亮，银行发来了本月的利息和分红。你放心地关掉闹钟。接下来，工作由你自己挑。"
 			paragraph(line,dialog_x+35,top+16,655)
 			rule(top+103)
 			txt("第 %d 天    %s    达标 %d 天"%[s.day,run.title(),s.wages],768,top+151,24,INK,1)

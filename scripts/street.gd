@@ -313,6 +313,7 @@ func sign_board(stop:int,local:int,scroll:float,near:int):
 	var w=84+p[0].length()*24
 	var y=390 if p[2]!=0 else 406
 	if stop>=City.STORE: y=SHOP_BASE[p[2]]-(349 if stop==City.SUPERMARKET else (244 if p[2]==1 else 266))
+	if stop>=City.GARDEN: y=SHOP_BASE[p[2]]-DOOR_H[stop-City.GARDEN]-42
 	var on=panel==""
 	var hit_top=y-28 if stop>=City.STORE else 213
 	var hover=on and hit("go"+str(local),p[4]-scroll,hit_top,p[5]-p[4],City.FEET[p[2]]-hit_top-52)
@@ -413,7 +414,7 @@ func city_map():
 			slab(sx-6,y+154,13,13,GOLD if j==destination else LIGHT,2)
 			var label=p[0]+("  ·  任职" if s.firm>=0 and j==s.firm+City.FIRM else "")
 			if j==run.delivery_stop(): label=p[0]+" · 签收"
-			button("stop_"+str(j),label,dx+12,y+181+entries.find(j)*52,289,44,GOLD if j==destination else PAPER,p[1])
+			button("stop_"+str(j),label,dx+12,y+175+entries.find(j)*44,289,38,GOLD if j==destination else PAPER,p[1])
 		icon("bus",dx+16+roundf(281.0*City.BUS_POLE[i]/City.WIDTH[i]),y+160,1.5)
 		if i==here: icon("pin",dx+16+roundf(281.0*City.road_x(s)/City.WIDTH[i]),y+157,2)
 	var info=dest[6]
@@ -422,7 +423,7 @@ func city_map():
 		if run.remaining_trip()>s.courier.end-run.now_minute(): info+="   ·   预计会超时"
 	elif signed_route: info="已签约，前往公司报到"
 	elif destination==City.HOME and run.homeless(): info="欠租中，补缴后才能回家"
-	elif not q.near and not q.walk_ok: info=mode+"时间不足，22:00 收工"
+	elif not q.near and not q.walk_ok: info=mode+"时间不足，午夜休息"
 	txt(dest[0]+"   /   "+info,x+4,top+485,24,INK,0,1024)
 	txt("现金 ¥ "+money(s.money),x+1291,top+485,22,GREEN,2)
 	rule(top+515)
@@ -478,3 +479,36 @@ func bus_panel():
 	draw_set_transform(Vector2.ZERO,0,Vector2.ONE)
 	txt("已付 %d 元    ·    行程 %d 分钟    ·    %s 到达"%[bus_cost,bus_minutes,run.time_label()],768,529,24,GOLD,1)
 	hit("arrive",0,0,1536,864)
+const VENUE_DOORS=[null,
+	preload("res://assets/neighborhood/clubs.png"),preload("res://assets/neighborhood/bars.png"),
+	preload("res://assets/neighborhood/diners.png"),preload("res://assets/neighborhood/tickets.png")]
+const DOOR_H=[175,235,247,216,218]
+
+func venue_front(stop:int,scroll:float):
+	var p=City.STOPS[stop]
+	var x=p[3]-scroll
+	if x< -290 or x>1826: return
+	var i=stop-City.GARDEN
+	var base=SHOP_BASE[p[2]]
+	var w=[320,324,373,314,222][i]
+	var h=DOOR_H[i]
+	var l=round(x-w*.5)
+	if i>0:
+		fill(l+5,base-8,w-10,11,Color("15142866"))
+		draw_texture_rect(VENUE_DOORS[i],Rect2(l,base-h+2,w,h),false)
+		return
+	# Open footpath between the two short railings.
+	for k in [l+48,l+w-84]:
+		fill(k-3,base-6,50,9,Color("15142855"))
+		box(k,base-119,36,119,Color("a38a75"))
+		slab(k-4,base-125,45,15,LIGHT)
+		slab(k+4,base-152,28,28,Color("ffe7a5"))
+		slab(k,base-159,36,9,GREEN)
+	for k in [l-33,l+w-44]:
+		for j in 6:
+			fill(k+j*14,base-73+j%2*5,6,70,GREEN)
+		fill(k,base-59,80,6,GREEN)
+		fill(k,base-17,80,6,GREEN)
+	fill(l+77,base-135,w-150,12,GREEN)
+	box(x-84,base-158,168,50,Color("317861"))
+	txt("听  潮",x,base-133,25,LIGHT,1)

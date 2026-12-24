@@ -3,12 +3,13 @@ extends "res://scripts/content.gd"
 # Opening cash, principal, housing, living costs, principal instalment.
 const City=preload("res://scripts/data/city.gd")
 const PLANS = [
-	["普通",850,5000,1000,350,1000],
-	["困难",450,9000,1150,420,1350],
-	["极限",150,15000,1300,490,1650]]
+	["普通",420,5000,1000,210,750],
+	["困难",320,9000,1150,245,850],
+	["极限",245,15000,1300,280,950]]
 const ABILITIES = ["智力","情商","魅力","毅力","自律"]
-const PERKS = ["工作绩效 +2","复盘口碑 +2","兼职报酬 +30","工作少耗 2 体力","睡眠恢复 +5 体力"]
+const PERKS = ["工作绩效 +2","复盘口碑 +2","兼职报酬 +3","工作少耗 2 体力","睡眠恢复 +5 体力"]
 const GRACE = 3
+const SECONDS_PER_HOUR=90.0
 const Accounts=preload("res://scripts/data/character.gd")
 var s:Dictionary
 var note := ""
@@ -33,18 +34,18 @@ func date_label() -> String:
 	return "%d年%d月%d日"%[int((month()-1)/12.0)+1,(month()-1)%12+1,weekday()+1]
 func time_label() -> String: return "%02d:%02d"%[s.hour,int(s.minute)]
 func advance(real_seconds:float):
-	if s.hour>=22 or s.result or s.pending>=0: return
-	spend_minutes(real_seconds*2.0*s.speed)
+	if s.hour>=24 or s.result or s.pending>=0: return
+	spend_minutes(real_seconds*60.0/SECONDS_PER_HOUR*s.speed)
 func spend_minutes(minutes:float):
 	s.minute+=minutes
 	if s.minute>=60:
 		s.hour+=int(s.minute/60.0)
 		s.minute=fmod(s.minute,60.0)
-	if s.hour>=22:
-		s.hour=22
+	if s.hour>=24:
+		s.hour=24
 		s.minute=0.0
 
-func fits(hours:int,until:int=22) -> bool:
+func fits(hours:int,until:int=24) -> bool:
 	return s.hour*60+int(s.minute)+hours*60<=until*60
 
 func salary() -> int: return FIRMS[s.firm][2]+Professions.bump(s.level,s.job)+s.premium if s.firm>=0 else 0
@@ -55,7 +56,60 @@ func overdue() -> int: return s.arrears+s.unpaid_interest+s.late_principal+s.mis
 func repayable() -> int: return s.debt+s.unpaid_interest+s.arrears+s.misc_due
 func outstanding() -> int: return repayable()+s.period.bridge
 func homeless() -> bool: return s.arrears>0 and s.rent_since>0 and s.day>=s.rent_since+2
-func expenses() -> int: return plan()[3]+plan()[4]
+const HOUSE_PRICE=98800
+func daily_rate() -> int: return [78,88,98][s.mode]
+func monthly_rate() -> int: return [420,476,525][s.mode]
+func camping() -> bool: return s.outside and City.at_place(s,City.GARDEN)
+# Rent arrears are paid first at settlement. Pay-day income can restore
+# access to the room that same night without a forced night outdoors.
+func locked_tonight() -> bool:
+	if not homeless(): return false
+	var available=s.money+(accrued()+yield_due() if weekday()==6 else 0)
+	return available<s.arrears
+func sleeping_out() -> bool: return camping() or locked_tonight()
+func camp_price_hint() -> String:
+	if s.owner: return "自有住房已免租"
+	if old_rent(): return "旧约房租照计"
+	if under_contract(): return "不退已付租金"
+	if locked_tonight(): return "欠租仍须补清"
+	return "省下 %d 元日租"%daily_rate()
+func under_contract() -> bool: return s.owner or s.lease_end>=s.day
+func old_rent() -> bool: return s.day<=s.old_rent_end
+func home_label() -> String:
+	if s.owner: return "自有住房"
+	if s.lease_end>=s.day: return "月租还剩 %d 晚"%(s.lease_end-s.day+1)
+	if old_rent(): return "旧约本月有效"
+	return "日租 %d 元 / 晚"%daily_rate()
+
+func house_block(buy:bool) -> String:
+	if s.owner: return "已经拥有这套房"
+	if s.result or s.pending>=0 or s.unread or s.hour>=24: return "明早再签约"
+	if s.arrears: return "请先补清欠租"
+	if s.venue_game or s.stall or s.courier or s.outside or (s.has("pilot") and s.pilot.shift): return "先完成当前事务"
+	if old_rent(): return "本月沿用旧租约"
+	if s.lease_end>=s.day and not buy: return "本期已付，期满可续"
+	if s.money<(HOUSE_PRICE if buy else monthly_rate()): return "现金不足"
+	return ""
+
+func sign_house(buy:bool) -> bool:
+	if house_block(buy): return false
+	var fee=HOUSE_PRICE if buy else monthly_rate()
+	cash(-fee)
+	if buy:
+		s.lease_end=0
+		s.owner=true
+		unlock("house","第一套房")
+		note="交房了！从今晚起不用再付房租。"
+	else:
+		s.lease_end=s.day+6
+		s.period.rent+=fee
+		s.period.paid+=fee
+		unlock("lease","第一次租下整月")
+		note="月租已付至第 %d 晚，七晚省下 %d 元。"%[s.lease_end,daily_rate()*7-fee]
+	log_item(("买下梧桐公寓" if buy else "签月租")+"  -%d 元"%fee)
+	return true
+
+func expenses() -> int: return (0 if s.owner else (monthly_rate() if under_contract() else daily_rate()*7))+plan()[4]
 func interest() -> int: return ceili(s.debt*0.02)
 func penalty_interest() -> int: return ceili(s.late_principal*0.05)
 func instalment() -> int:
@@ -96,10 +150,18 @@ func borrow() -> bool:
 # Cumulative targets let a migrated game settle its old month once, without back-billing midweek.
 func scheduled(day:int) -> Array:
 	if s.legacy_cycle and day<7: return [0,0,0]
-	var rent=plan()[3] if day>=4 else 0
-	var food=int(plan()[4]*day/7.0)
+	var rent=0
+	# Cumulative remaining nights, including tonight. Already paid leases can cross paydays.
+	if old_rent():
+		rent=maxi(0,plan()[3]-s.period.rent) if day>=4 else 0
+	elif not s.owner:
+		for n in range(s.day,s.day+day-weekday()):
+			if n>s.lease_end and (n!=s.day or not sleeping_out()): rent+=daily_rate()
+	var food=int((350 if old_rent() and not s.has("pilot") and s.mode==0 else plan()[4])*day/7.0)
 	var target=plan()[5] if day>=6 else (int(plan()[5]*0.6) if day>=2 else 0)
-	return [maxi(0,rent-s.period.rent),maxi(0,food-s.period.living),mini(s.debt-s.late_principal,maxi(0,target-s.prepaid))]
+	if old_rent() and s.mode==0: target=1000 if day>=6 else (600 if day>=2 else 0)
+	if not old_rent(): target=roundi(plan()[5]*[0.0,0.4,0.4,0.73,0.73,1.0,1.0][day-1])
+	return [rent,maxi(0,food-s.period.living),mini(s.debt-s.late_principal,maxi(0,target-s.prepaid))]
 
 func missed_job() -> bool: return not s.contract.is_empty() and s.contract.due<=s.day
 func chargeback(day:int) -> int:
@@ -238,6 +300,7 @@ func settle_bills():
 	s.late_principal+=bill[2]
 	s.prepaid+=bill[2]
 	p.rent+=bill[0]
+	if bill[0]: log_item(("旧约租金" if old_rent() else "日租单间")+"  应付 %d 元"%bill[0])
 	p.living+=bill[1]
 	p.principal+=bill[2]
 	var paid=mini(s.money,overdue())
